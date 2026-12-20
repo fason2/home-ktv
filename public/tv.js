@@ -11,11 +11,106 @@ let loadedUid = null;
 let autoplayTimer = null;
 let bannerTimer = null;
 
+let phoneUrl = '';
+
 // ---- QR code ----
 fetch('/api/info').then((r) => r.json()).then(({ url, qr }) => {
+  phoneUrl = url.replace('http://', '');
   document.querySelectorAll('.qr').forEach((img) => (img.src = qr));
-  document.querySelectorAll('.url').forEach((el) => (el.textContent = url.replace('http://', '')));
+  document.querySelectorAll('.url').forEach((el) => (el.textContent = phoneUrl));
+  if (state) renderTicker(state);
 });
+
+// ---- 滑鼠：郁先出現，靜止 3 秒收埋（工具列一齊收） ----
+let cursorTimer;
+function wakeCursor() {
+  document.body.classList.remove('cursor-hidden');
+  clearTimeout(cursorTimer);
+  cursorTimer = setTimeout(() => {
+    if (!document.querySelector('.tvbar:hover')) document.body.classList.add('cursor-hidden');
+  }, 3000);
+}
+['mousemove', 'mousedown', 'wheel'].forEach((ev) => document.addEventListener(ev, wakeCursor, { passive: true }));
+wakeCursor();
+
+// ---- 全螢幕 ／ 視窗 ----
+const browserFullscreen = () => matchMedia('(display-mode: fullscreen)').matches && !document.fullscreenElement;
+function toggleFullscreen() {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (browserFullscreen()) showToast('撳 F11 返去視窗模式');
+  else document.documentElement.requestFullscreen().catch(() => showToast('瀏覽器唔俾轉全螢幕，試吓撳 F11'));
+}
+function updateFullBtn() {
+  const full = !!document.fullscreenElement || browserFullscreen();
+  $('btnFull').textContent = full ? '🗗 視窗' : '⛶ 全螢幕';
+  setTimeout(() => state && renderTicker(state, true), 300); // 闊度變咗，走馬燈重新計
+}
+document.addEventListener('fullscreenchange', updateFullBtn);
+window.addEventListener('resize', updateFullBtn);
+$('btnFull').addEventListener('click', toggleFullscreen);
+document.querySelector('.video-wrap').addEventListener('dblclick', toggleFullscreen);
+
+// ---- MV 模式 ／ 側欄模式 ----
+function setMode(mode) { socket.emit('tvMode', { mode }); }
+$('btnLayout').addEventListener('click', () => setMode(state?.tvMode === 'mv' ? 'side' : 'mv'));
+
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+  if (e.key === 'm' || e.key === 'M') setMode(state?.tvMode === 'mv' ? 'side' : 'mv');
+});
+
+function applyMode(s) {
+  const mv = s.tvMode !== 'side';
+  if (document.body.classList.contains('mode-mv') !== mv) {
+    document.body.classList.toggle('mode-mv', mv);
+    setTimeout(() => renderTicker(s, true), 50);
+  }
+  $('btnLayout').textContent = mv ? '▤ 顯示歌單' : '🎬 MV 模式';
+}
+
+// ---- 走馬燈（MV 模式先有） ----
+let tickerHtml = '';
+function tickerContent(s) {
+  const q = s.queue;
+  const sep = '<span class="sep">◆</span>';
+  const song = (x) => `〈${esc(x.title)}〉<small> 🎤${esc(x.by)}</small>`;
+  const parts = [];
+  if (!q.length && s.nowPlaying?.auto) {
+    parts.push('📻 <b>自動播歌中</b>　想唱就用手機掃 QR code 點歌，點咗即刻播！');
+  } else if (!q.length) {
+    parts.push('<b>下一首</b>　歌單係空嘅，快啲用手機點歌！');
+  } else if (s.random) {
+    const pri = q.filter((x) => x.priority);
+    if (pri.length) parts.push(`<b>下一首</b>　${song(pri[0])}`);
+    parts.push(`🎲 <b>隨機模式</b>　歌單仲有 ${q.length} 首`);
+  } else {
+    parts.push(`<b>下一首</b>　${song(q[0])}`);
+    if (q.length > 1) parts.push(`<b>之後</b>　${q.slice(1, 4).map((x) => `〈${esc(x.title)}〉`).join('、')}${q.length > 4 ? `　等 ${q.length} 首` : ''}`);
+  }
+  if (phoneUrl) parts.push(`📱 <b>點歌</b>　${esc(phoneUrl)}`);
+  return parts.join(sep);
+}
+
+function renderTicker(s, force = false) {
+  const show = s.tvMode !== 'side' && !!s.nowPlaying;
+  $('ticker').hidden = !show;
+  if (!show) return;
+  const html = tickerContent(s);
+  if (html === tickerHtml && !force) return;
+  tickerHtml = html;
+  const track = $('tickerTrack');
+  track.innerHTML = html;
+  // 由右邊入，捲到完全離開左邊；速度固定，大約 12 秒行完一個畫面闊
+  const boxW = $('ticker').clientWidth || innerWidth;
+  const textW = track.scrollWidth;
+  track.style.setProperty('--from', `${boxW}px`);
+  track.style.setProperty('--to', `${-textW}px`);
+  track.style.setProperty('--dur', `${((boxW + textW) / boxW) * 12}s`);
+  track.style.animation = 'none';
+  void track.offsetWidth;
+  track.style.animation = '';
+}
 
 // ---- YouTube 播放器 ----
 window.onYouTubeIframeAPIReady = () => {
@@ -65,7 +160,10 @@ socket.on('connect', () => document.title = 'Home KTV — 電視');
 socket.on('disconnect', () => showToast('⚠ 同 server 斷咗線，重新連接緊…'));
 
 function apply(s) {
+  document.body.classList.toggle('is-idle', !s.nowPlaying); // 待機畫面已經有大 QR code
+  applyMode(s);
   renderSide(s);
+  renderTicker(s);
   if (!playerReady) return;
 
   const np = s.nowPlaying;
@@ -126,7 +224,7 @@ function showIdle(kind, s) {
 function renderSide(s) {
   const np = s.nowPlaying;
   $('nowTitle').textContent = np ? np.title : s.playState === 'stopped' ? '已停唱' : '未有歌';
-  $('nowBy').textContent = np ? `🎤 ${np.by}${s.playState === 'paused' ? '　⏸ 暫停中' : ''}` : '';
+  $('nowBy').textContent = np ? `${np.auto ? np.by : `🎤 ${np.by}`}${s.playState === 'paused' ? '　⏸ 暫停中' : ''}` : '';
   if (!np) $('bar').style.width = '0';
 
   $('count').textContent = s.queue.length ? `(${s.queue.length})` : '';
@@ -155,7 +253,7 @@ socket.on('react', ({ emoji, by }) => {
 
 function showBanner(np) {
   const el = $('banner');
-  el.innerHTML = `${esc(np.title)}<small>🎤 ${esc(np.by)} 點唱</small>`;
+  el.innerHTML = `${esc(np.title)}<small>${np.auto ? '📻 自動播歌 · 掃 QR code 點歌，點咗即刻播' : `🎤 ${esc(np.by)} 點唱`}</small>`;
   el.classList.add('show');
   clearTimeout(bannerTimer);
   bannerTimer = setTimeout(() => el.classList.remove('show'), 7000);

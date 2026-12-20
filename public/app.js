@@ -103,7 +103,7 @@ async function checkPlayable(list) {
 }
 
 function inQueue(videoId) {
-  if (state.nowPlaying?.videoId === videoId) return '播緊';
+  if (state.nowPlaying?.videoId === videoId && !state.nowPlaying.auto) return '播緊';
   const i = state.queue.findIndex((q) => q.videoId === videoId);
   return i >= 0 ? (state.random ? '已點' : `已點（第 ${i + 1}）`) : null;
 }
@@ -164,6 +164,11 @@ function renderQueue() {
   $('qCount').textContent = q.length || '';
   $('btnRandom').setAttribute('aria-pressed', String(rnd));
   $('randomHint').textContent = rnd ? '開：隨機揀下一首（插隊嘅歌照樣最先播）' : '關：跟歌單次序播';
+  $('btnAutoplay').setAttribute('aria-pressed', String(!!state.autoplay));
+  $('autoplayHint').textContent = state.autoplay ? '開：冇人點歌時隨機播，有人點歌即刻讓位' : '關：歌單播完就停';
+  const mv = state.tvMode !== 'side';
+  $('btnTvMode').setAttribute('aria-pressed', String(mv));
+  $('tvModeHint').textContent = mv ? '開：全畫面 MV，頂部走馬燈顯示下一首' : '關：電視右邊顯示歌單同 QR code';
   $('queue').innerHTML = q.length
     ? q.map((s, i) => {
         // 隨機模式：插隊嘅歌標 ⚡，其他標 🎲，唔使上下移
@@ -183,10 +188,12 @@ function renderQueue() {
         </div>
       </div>`;
       }).join('')
-    : '<div class="empty">歌單係空嘅<br>去「搜尋」點歌啦 🎶</div>';
+    : `<div class="empty">歌單係空嘅<br>${state.nowPlaying?.auto ? '而家自動播緊歌，你點歌會即刻播 🎶' : '去「搜尋」點歌啦 🎶'}</div>`;
 }
 
 $('btnRandom').addEventListener('click', () => send('random'));
+$('btnAutoplay').addEventListener('click', () => send('autoplay'));
+$('btnTvMode').addEventListener('click', () => send('tvMode', { mode: state.tvMode === 'side' ? 'mv' : 'side' }));
 
 $('queue').addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -226,7 +233,7 @@ function renderNow() {
   const ps = state.playState;
   $('npTitle').textContent = np ? np.title : ps === 'stopped' ? '⏹ 已停唱' : '未有歌';
   $('npBy').textContent = np
-    ? `🎤 ${np.by}${ps === 'paused' ? ' · ⏸ 暫停中' : ''}`
+    ? `${np.auto ? `${np.by} · 點歌會即刻播` : `🎤 ${np.by}`}${ps === 'paused' ? ' · ⏸ 暫停中' : ''}`
     : ps === 'stopped' && state.queue.length ? `仲有 ${state.queue.length} 首，撳 ▶ 繼續` : '';
   $('npThumb').src = np ? np.thumb : '';
   $('btnToggle').textContent = ps === 'playing' ? '⏸' : '▶';

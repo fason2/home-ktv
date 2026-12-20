@@ -34,16 +34,19 @@ const HISTORY_MAX = 50;
 
 // ---------- 狀態 ----------
 // playState: idle（冇歌）| playing | paused（暫停）| stopped（停唱，等人撳繼續）
-const state = loadJson(STATE_FILE, { nowPlaying: null, queue: [], history: [], playState: 'idle', random: false });
+const state = loadJson(STATE_FILE, { nowPlaying: null, queue: [], history: [], playState: 'idle', random: false, tvMode: 'mv', autoplay: true });
+if (typeof state.autoplay !== 'boolean') state.autoplay = true; // 冇人點歌時自動隨機播歌
+if (!['mv', 'side'].includes(state.tvMode)) state.tvMode = 'mv'; // mv：淨係播 MV + 走馬燈；side：右邊有歌單 bar
 const stats = loadJson(STATS_FILE, { songs: {}, plays: [] });
 let position = { uid: null, time: 0, duration: 0 };
 let lastUndo = null;
 
-// 重開 server 時：由上次播到嘅位置繼續，但先暫停，等人撳繼續
+// 重開 server 時：由上次播到嘅位置繼續播（自動播嘅歌就唔理，重新揀過）
+if (state.nowPlaying?.auto) state.nowPlaying = null;
 if (state.nowPlaying) {
   state.nowPlaying.startSeconds = Math.max(0, Math.floor(state.nowPlaying.lastTime || 0) - 2);
   state.nowPlaying.loadKey = rid();
-  state.playState = 'paused';
+  state.playState = 'playing';
 } else if (state.playState !== 'stopped') {
   state.playState = 'idle';
 }
@@ -97,6 +100,8 @@ function publicState() {
     history: state.history.slice(0, 30),
     playState: state.playState,
     random: !!state.random,
+    tvMode: state.tvMode,
+    autoplay: state.autoplay,
     position,
   };
 }
@@ -104,6 +109,7 @@ function publicState() {
 function broadcast() {
   io.emit('state', publicState());
   saveLater(STATE_FILE, state);
+  maybeAutoplay();
 }
 
 function toast(msg, { undo = false } = {}) {
@@ -131,6 +137,7 @@ function startSong(item) {
 function finishCurrent() {
   if (!state.nowPlaying) return;
   const { loadKey, startSeconds, lastTime, counted, startedAt, ...item } = state.nowPlaying;
+  if (item.auto) { state.nowPlaying = null; return; } // 自動播嘅歌唔入「已唱」
   state.history.unshift({ ...item, playedAt: Date.now() });
   state.history.length = Math.min(state.history.length, HISTORY_MAX);
   state.nowPlaying = null;
@@ -291,6 +298,72 @@ async function lookupLink(videoId) {
   };
 }
 
+// ---------- 自動播歌：冇人點歌時隨機播 ----------
+// 由排行榜同已唱過嘅歌揀；紀錄唔夠就用預設歌單（喺 YouTube 搜「歌名 KTV」）。
+// 可以喺 config.json 用 "autoplaySongs": ["歌手 歌名", ...] 換走預設歌單。
+const DEFAULT_SONGS = Array.isArray(config.autoplaySongs) && config.autoplaySongs.length ? config.autoplaySongs : [
+  '陳奕迅 富士山下', '陳奕迅 K歌之王', '陳奕迅 單車', '陳奕迅 明年今日', '陳奕迅 浮誇',
+  '張學友 吻別', '張學友 一千個傷心的理由', '張學友 只想一生跟你走', '劉德華 忘情水', '黎明 那有一天不想你',
+  'Beyond 海闊天空', 'Beyond 真的愛你', 'Beyond 光輝歲月', '張國榮 風繼續吹', '張國榮 當年情',
+  '梅艷芳 似水流年', '王菲 紅豆', '王菲 容易受傷的女人', '容祖兒 我的驕傲', '容祖兒 揮着翅膀的女孩',
+  '古巨基 愛與誠', '楊千嬅 少女的祈禱', '楊千嬅 再見二丁目', '謝安琪 囍帖街', '衛蘭 殘酷遊戲',
+  '周杰倫 晴天', '周杰倫 告白氣球', '五月天 倔強', '林俊傑 江南', '鄧紫棋 泡沫',
+  'MC張天賦 記憶棉', 'MC張天賦 老派約會之必要', 'Mirror 鏡中鏡', '姜濤 蒲公英一樣的你', 'Supper Moment 無盡',
+  '林子祥 真的漢子', '許冠傑 半斤八両', '譚詠麟 愛在深秋', '李克勤 紅日', '張敬軒 櫻花樹下',
+];
+const AUTO_MAX_SECONDS = 8 * 60;  // 太長嘅片（演唱會全場之類）唔揀
+let recentAuto = [];
+let autoToken = 0;
+let autoRetryTimer = null;
+
+const toSeconds = (t) => String(t || '').split(':').reduce((acc, n) => acc * 60 + (Number(n) || 0), 0);
+const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+async function pickFromDefaults(avoid) {
+  for (let tries = 0; tries < 4; tries++) {
+    const results = await searchYoutube(pickOne(DEFAULT_SONGS), true).catch(() => []);
+    const cands = results.slice(0, 4).filter((r) => !avoid.has(r.videoId) && toSeconds(r.duration) <= AUTO_MAX_SECONDS);
+    for (const c of cands) if ((await checkPlayable(c.videoId)).ok) return c;
+  }
+  return null;
+}
+
+async function pickAutoSong() {
+  const avoid = new Set([...recentAuto, ...state.history.slice(0, 15).map((h) => h.videoId)]);
+  const known = new Map();
+  for (const s of Object.values(stats.songs)) known.set(s.videoId, s);
+  for (const h of state.history) if (!known.has(h.videoId)) known.set(h.videoId, h);
+  const pool = [...known.values()].filter((s) => !avoid.has(s.videoId) && toSeconds(s.duration) <= AUTO_MAX_SECONDS);
+
+  // 紀錄多就多數揀大家唱過嘅歌，間中揀預設歌單；紀錄少就主要用預設歌單
+  const preferKnown = pool.length >= 8 ? Math.random() < 0.75 : Math.random() < 0.3;
+  if (preferKnown && pool.length) {
+    for (let i = 0; i < 3; i++) {
+      const s = pickOne(pool);
+      if ((await checkPlayable(s.videoId)).ok) return s;
+    }
+  }
+  return (await pickFromDefaults(avoid)) || (pool.length ? pickOne(pool) : null);
+}
+
+function maybeAutoplay() {
+  if (!state.autoplay || state.nowPlaying || state.queue.length || state.playState !== 'idle') return;
+  const token = ++autoToken;
+  clearTimeout(autoRetryTimer);
+  pickAutoSong()
+    .catch((e) => { console.error('自動播歌揀唔到歌：', e.message); return null; })
+    .then((pick) => {
+      // 揀歌期間有人點咗歌、停咗唱或者熄咗自動播 → 唔使播
+      if (token !== autoToken || !state.autoplay || state.nowPlaying || state.queue.length || state.playState !== 'idle') return;
+      if (!pick) { autoRetryTimer = setTimeout(maybeAutoplay, 20000); return; }
+      const item = cleanItem(pick, '📻 自動播歌');
+      item.auto = true;
+      recentAuto = [...recentAuto, item.videoId].slice(-40);
+      startSong(item);
+      broadcast();
+    });
+}
+
 // ---------- HTTP ----------
 const app = express();
 const server = createServer(app);
@@ -346,7 +419,7 @@ io.on('connection', (socket) => {
     const item = cleanItem(video, by);
     if (!item) return { ok: false, error: '唔係有效嘅 YouTube 片' };
     const dup = () =>
-      state.nowPlaying?.videoId === item.videoId ? '呢首而家播緊'
+      state.nowPlaying?.videoId === item.videoId && !state.nowPlaying.auto ? '呢首而家播緊'
       : state.queue.some((q) => q.videoId === item.videoId) ? '已經有人點咗呢首' : null;
     if (dup()) return { ok: false, error: dup() };
 
@@ -355,9 +428,11 @@ io.on('connection', (socket) => {
     if (dup()) return { ok: false, error: dup() }; // 檢查期間有人點咗
     if (next) item.priority = true;
 
-    if (!state.nowPlaying && state.playState === 'idle') {
+    if (state.nowPlaying?.auto || (!state.nowPlaying && state.playState === 'idle')) {
+      // 自動播緊嘅歌即刻讓位
+      finishCurrent();
       startSong(item);
-      toast(`▶ ${item.by} 點咗〈${short(item.title)}〉`);
+      toast(`▶ ${item.by} 點咗〈${short(item.title)}〉，即刻播`);
     } else if (next) {
       state.queue.unshift(item);
       toast(`⚡ ${item.by} 插隊：〈${short(item.title)}〉`);
@@ -366,7 +441,7 @@ io.on('connection', (socket) => {
       toast(`＋ ${item.by} 點咗〈${short(item.title)}〉`);
     }
     broadcast();
-    return { ok: true, position: state.queue.indexOf(item) + 1, random: !!state.random && !next };
+    return { ok: true, position: state.queue.indexOf(item) + 1, random: !!state.random && !next && state.queue.includes(item) };
   });
 
   on('remove', ({ uid, by }) => {
@@ -396,6 +471,21 @@ io.on('connection', (socket) => {
     advance();
     toast(`⏭ ${by || '有人'} 切咗〈${short(title)}〉`, { undo: true });
     broadcast();
+  });
+
+  // 電視顯示：MV 模式／側欄模式（電視頁同手機都可以轉）
+  on('tvMode', ({ mode }) => {
+    if (!['mv', 'side'].includes(mode)) return { ok: false, error: '唔識呢個模式' };
+    state.tvMode = mode;
+    broadcast();
+  });
+
+  on('autoplay', ({ by }) => {
+    state.autoplay = !state.autoplay;
+    if (!state.autoplay && state.nowPlaying?.auto) advance(); // 熄咗就停埋而家自動播緊嗰首
+    toast(state.autoplay ? `📻 ${by || '有人'} 開咗自動播歌` : `📻 ${by || '有人'} 熄咗自動播歌`);
+    broadcast();
+    return { ok: true, autoplay: state.autoplay };
   });
 
   on('random', ({ by }) => {
@@ -430,10 +520,11 @@ io.on('connection', (socket) => {
   on('toggle', () => {
     if (state.playState === 'playing') state.playState = 'paused';
     else if (state.playState === 'paused') state.playState = 'playing';
-    else if (state.playState === 'stopped' || (state.playState === 'idle' && state.queue.length)) {
+    else if (state.playState === 'stopped' || state.playState === 'idle') {
       advance();
-      if (!state.nowPlaying) state.playState = 'idle';
-    } else return { ok: false, error: '歌單係空嘅，先點歌啦' };
+      if (!state.nowPlaying) state.playState = 'idle'; // 歌單空 → 自動播歌（如果開咗）
+      if (!state.nowPlaying && !state.autoplay) return { ok: false, error: '歌單係空嘅，先點歌啦' };
+    }
     broadcast();
   });
 
@@ -486,7 +577,7 @@ io.on('connection', (socket) => {
     if (!state.nowPlaying || state.nowPlaying.uid !== uid) return;
     position = { uid, time: Number(time) || 0, duration: Number(duration) || 0 };
     state.nowPlaying.lastTime = position.time;
-    if (playing && !state.nowPlaying.counted && position.time >= COUNT_AFTER_SEC) {
+    if (playing && !state.nowPlaying.auto && !state.nowPlaying.counted && position.time >= COUNT_AFTER_SEC) {
       state.nowPlaying.counted = true;
       recordPlay(state.nowPlaying);
     }
@@ -516,7 +607,7 @@ function findBrowser() {
   return list.find((p) => fs.existsSync(p));
 }
 
-function openTv(kiosk) {
+function openTv(fullscreen) {
   const url = `http://localhost:${PORT}/tv`;
   const browser = findBrowser();
   if (!browser) {
@@ -525,17 +616,18 @@ function openTv(kiosk) {
     spawn(cmd[0], cmd[1], { detached: true, stdio: 'ignore' }).unref();
     return;
   }
-  // 用獨立 profile：唔會同你平時開住嘅 Brave 撞，kiosk 同自動播放設定先會生效
+  // 用獨立 profile：唔會同你平時開住嘅 Brave 撞，自動播放設定先會生效
+  // --app：冇網址列、冇分頁嘅獨立視窗；全螢幕喺電視頁撳 F／⛶ 掣／double-click 切換
   const args = [
     `--user-data-dir=${path.join(ROOT, '.browser-profile')}`,
     '--no-first-run',
     '--no-default-browser-check',
     '--autoplay-policy=no-user-gesture-required',
-    kiosk ? '--kiosk' : '--start-maximized',
-    url,
+    `--app=${url}`,
+    fullscreen ? '--start-fullscreen' : '--start-maximized',
   ];
   spawn(browser, args, { detached: true, stdio: 'ignore' }).unref();
-  console.log(`已開 ${path.basename(browser)}${kiosk ? '（全螢幕）' : ''}`);
+  console.log(`已開 ${path.basename(browser)}（${fullscreen ? '全螢幕，撳 F11 返視窗' : '視窗，撳 F 或者 double-click 轉全螢幕'}）`);
 }
 
 server.listen(PORT, '0.0.0.0', () => {
@@ -547,7 +639,8 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log('  關閉：閂咗呢個視窗（或者 Ctrl+C）');
   console.log('');
   const arg = process.argv.find((a) => a.startsWith('--open'));
-  if (arg) openTv(arg !== '--open=window');
+  if (arg) openTv(arg === '--open=fullscreen');
+  maybeAutoplay();
 });
 
 server.on('error', (e) => {

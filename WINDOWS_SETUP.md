@@ -1,7 +1,7 @@
 # Home KTV — Windows 安裝指引（俾 AI agent 跟住做）
 
 > **俾 agent 嘅說明**
-> 你喺一部 Windows 10/11 電腦度幫用戶安裝同測試「Home KTV」。呢個係一個區網 YouTube 點歌系統：呢部電腦行一個 Node.js server，用 Brave 全螢幕播 YouTube（經 HDMI 投去電視），其他人用手機 scan QR code 點歌。
+> 你喺一部 Windows 10/11 電腦度幫用戶安裝同測試「Home KTV」。呢個係一個區網 YouTube 點歌系統：呢部電腦行一個 Node.js server，用 Brave 播 YouTube（經 HDMI 投去電視），其他人用手機 scan QR code 點歌。
 >
 > - 由上到下逐步做。每一步做完都要跑嗰步嘅 **✅ 檢查**，通過咗先去下一步。
 > - 所有指令都喺 **PowerShell（系統管理員）** 行。
@@ -141,7 +141,7 @@ Test-Path .\node_modules
 Start-Process -FilePath (Join-Path $App '開始KTV.bat') -WorkingDirectory $App
 ```
 
-等 5 秒。會彈出一個叫「Home KTV」嘅黑色視窗，Brave（冇裝 Brave 就用 Chrome）會全螢幕開電視播放頁，畫面上有 QR code。
+等 5 秒。會彈出一個叫「Home KTV」嘅黑色視窗，Brave（冇裝 Brave 就用 Chrome）會開一個電視播放頁視窗，即刻自動隨機播歌，右上角有 QR code。喺播放頁撳 `F` 或者 double-click 畫面就會轉全螢幕。
 
 > 如果 Windows 彈防火牆窗問「允許 Node.js 存取」，👤 叫用戶剔「私人網路」再撳「允許」。
 
@@ -177,14 +177,15 @@ Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127
 
 叫用戶逐項試，然後話你知每項結果：
 
-1. 電視（或者電腦螢幕）見唔見到 QR code？
+1. 電視（或者電腦螢幕）有冇自動播歌？右上角見唔見到 QR code？撳 `F` 轉唔轉到全螢幕？
 2. 手機連**同一個 Wi-Fi**，scan QR code，開唔開到點歌頁？
 3. 搜一首歌點落去，電視有冇開始播？有冇聲？
    （畫面出「▶ 撳一下開始播放」就用滑鼠撳一下）
 4. 手機底部撳 👏🔥❤️，電視有冇飄 emoji？
 5. 「歌單」分頁開「🎲 隨機播放」，再試「⏭ 切歌」同「復原」。
+6. 播放頁撳 `M`（或者手機「歌單」分頁嘅「電視 MV 模式」），會唔會喺 MV 模式同側欄模式之間轉？
 
-如果全螢幕畫面開咗喺電腦 mon，唔係電視，叫用戶撳 `Win + P` 揀「**複製**」，或者撳 `Win + Shift + →` 將視窗搬去電視。
+如果播放頁開咗喺電腦 mon，唔係電視，叫用戶撳 `Win + P` 揀「**複製**」，或者撳 `Win + Shift + →` 將視窗搬去電視。
 
 ---
 
@@ -214,7 +215,7 @@ Home KTV Windows 安裝結果
 - 安裝位置：
 - 手機網址（api/info 嘅 url）：
 - 搜尋測試結果數量：
-- 用戶測試：QR ✅/❌、手機點歌 ✅/❌、電視播歌有聲 ✅/❌、emoji ✅/❌、隨機／切歌 ✅/❌
+- 用戶測試：自動播歌 ✅/❌、QR ✅/❌、全螢幕 ✅/❌、手機點歌 ✅/❌、電視播歌有聲 ✅/❌、emoji ✅/❌、隨機／切歌 ✅/❌、MV／側欄模式 ✅/❌
 - 改過嘅設定（例如 config.json）：
 - 錯誤訊息（原文）：
 ```

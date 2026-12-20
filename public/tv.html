@@ -7,10 +7,22 @@
   <title>Home KTV — 電視</title>
   <link rel="stylesheet" href="/tv.css">
 </head>
-<body>
+<body class="mode-mv">
   <main class="stage">
     <div class="video-wrap">
       <div id="player"></div>
+
+      <!-- 透明保護層：撳落去唔會暫停 YouTube，double-click 轉全螢幕，滑鼠郁動偵測得到 -->
+      <div id="shield" class="shield"></div>
+
+      <!-- MV 模式：角落長期顯示 QR code -->
+      <div id="cornerQr" class="corner-qr">
+        <img class="qr" alt="QR code">
+        <div class="corner-qr-text">掃碼點歌</div>
+      </div>
+
+      <!-- MV 模式：頂部走馬燈 -->
+      <div id="ticker" class="ticker" hidden><div id="tickerTrack" class="ticker-track"></div></div>
 
       <!-- 冇歌／停唱時嘅畫面 -->
       <section id="idle" class="idle">
@@ -54,6 +66,12 @@
       </section>
     </aside>
   </main>
+
+  <!-- 郁滑鼠先出現嘅工具列 -->
+  <div id="tvbar" class="tvbar">
+    <button id="btnLayout" title="快捷鍵 M">▤ 顯示歌單</button>
+    <button id="btnFull" title="快捷鍵 F，或者 double-click 畫面">⛶ 全螢幕</button>
+  </div>
 
   <div id="toasts" class="toasts"></div>
 
