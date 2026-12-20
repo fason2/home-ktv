@@ -23,7 +23,7 @@
 
 ## 第一次設定（Windows 播歌電腦）
 
-> 想俾 AI agent 幫手裝：將 [WINDOWS_SETUP.md](WINDOWS_SETUP.md) 交俾佢跟住做。
+> 想俾 AI agent 幫手裝：將 [WINDOWS_SETUP.md](WINDOWS_SETUP.md) 交俾佢跟住做。之後要更新（KTV 開緊都得，歌單會保留）：將 [UPDATE_WINDOWS.md](UPDATE_WINDOWS.md) 交俾佢。
 
 1. 裝 **Node.js**（LTS 版）：<https://nodejs.org>
 2. 攞 code，揀其中一個方法：

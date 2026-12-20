@@ -227,8 +227,4 @@ Home KTV Windows 安裝結果
 
 ## 之後 update（我喺 Mac 改完 push 之後）
 
-```powershell
-Set-Location (Join-Path ([Environment]::GetFolderPath('Desktop')) 'home-ktv'); git pull; npm.cmd install
-```
-
-然後 double-click 桌面 `home-ktv` 資料夾入面嘅 `開始KTV.bat`。
+跟 **`UPDATE_WINDOWS.md`** 做，佢會保留歌單同播緊嘅歌，KTV 開緊都可以更新。
