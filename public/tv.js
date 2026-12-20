@@ -248,19 +248,22 @@ socket.on('danmaku', ({ text, by }) => {
   el.innerHTML = `${by ? `<span class="dm-by">${esc(by)}</span>` : ''}${esc(text)}`;
   layer.appendChild(el);
 
-  const W = layer.clientWidth;
-  const w = el.offsetWidth;
+  // 視窗喺背景／啱啱切返嚟嗰陣可能量唔到闊度（0）：用視窗闊度頂住，唔係會計出無限長嘅動畫，彈幕一出即刻冇咗
+  const W = layer.clientWidth || innerWidth || screen.width || 1280;
+  const w = el.offsetWidth || Array.from(el.textContent).length * 30;
   const speed = W / 9;                       // 9 秒飛過成個畫面
-  const duration = (W + w) / speed;
+  let duration = (W + w) / speed;
+  if (!Number.isFinite(duration) || duration <= 0) duration = 10;
   const now = performance.now();
+  for (let i = 0; i < DM_LANES; i++) if (!Number.isFinite(laneFreeAt[i])) laneFreeAt[i] = 0; // 以防之前計壞咗
   let lane = laneFreeAt.indexOf(Math.min(...laneFreeAt));
   const free = laneFreeAt.findIndex((t) => t <= now);
   if (free >= 0) lane = free;
-  laneFreeAt[lane] = Math.max(now, laneFreeAt[lane]) + ((w + 40) / speed) * 1000; // 條尾離開右邊先俾下一句入
+  laneFreeAt[lane] = Math.max(now, laneFreeAt[lane]) + Math.min(8000, ((w + 40) / speed) * 1000); // 條尾離開右邊先俾下一句入
 
   el.style.top = `calc(var(--dm-top) + ${lane} * var(--dm-lane))`;
   el.style.setProperty('--dm-dist', `${-(W + w)}px`);
-  el.style.animationDuration = `${duration}s`;
+  el.style.animation = `dmFly ${duration}s linear forwards`; // 一次過設定，唔好先有 0 秒動畫
   el.addEventListener('animationend', () => el.remove());
 });
 

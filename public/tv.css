@@ -126,7 +126,7 @@ body:not(.mode-mv) .danmaku { --dm-top: 2vh; }
 .dm { position: absolute; left: 100%; white-space: nowrap; font-weight: 800; color: #fff;
   font-size: clamp(20px, 2.1vw, 42px); line-height: 1.2;
   text-shadow: 0 0 3px #000, 0 0 3px #000, 2px 2px 4px rgba(0,0,0,.9);
-  animation: dmFly linear forwards; will-change: transform; }
+  will-change: transform; } /* 動畫由 tv.js 量完闊度先至加：如果一開始就有 0 秒動畫，瀏覽器會即刻當佢播完，彈幕一出就冇咗 */
 .dm-by { font-size: .6em; font-weight: 700; color: #ffd166; margin-right: .5em; vertical-align: .15em; }
 @keyframes dmFly { from { transform: translateX(0); } to { transform: translateX(var(--dm-dist)); } }
 

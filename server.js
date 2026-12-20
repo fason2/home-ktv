@@ -411,9 +411,10 @@ const app = express();
 const server = createServer(app);
 const io = new Server(server);
 
-app.use(express.static(path.join(ROOT, 'public')));
+// no-cache：手機／電視每次都會問 server 有冇新版本（冇改就 304，好快）。費事更新完之後有部機用住舊 file，新舊夾埋出事
+app.use(express.static(path.join(ROOT, 'public'), { setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
 app.use(express.json({ limit: '2kb' }));
-app.get('/tv', (_req, res) => res.sendFile(path.join(ROOT, 'public', 'tv.html')));
+app.get('/tv', (_req, res) => res.sendFile(path.join(ROOT, 'public', 'tv.html'), { cacheControl: false, headers: { 'Cache-Control': 'no-cache' } }));
 
 app.get('/api/info', async (_req, res) => {
   const qr = await QRCode.toDataURL(PHONE_URL, { margin: 1, width: 512, color: { dark: '#000000', light: '#ffffff' } });
