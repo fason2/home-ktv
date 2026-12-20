@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>Home KTV — 電視</title>
+  <link rel="stylesheet" href="/tv.css">
+</head>
+<body>
+  <main class="stage">
+    <div class="video-wrap">
+      <div id="player"></div>
+
+      <!-- 冇歌／停唱時嘅畫面 -->
+      <section id="idle" class="idle">
+        <div class="idle-inner">
+          <h1 id="idleTitle">🎤 Home KTV</h1>
+          <p id="idleSub">用手機掃 QR code 點歌</p>
+          <img class="idle-qr qr" alt="QR code">
+          <p class="url big"></p>
+        </div>
+      </section>
+
+      <!-- 開始時嘅字幕條 -->
+      <div id="banner" class="banner"></div>
+
+      <!-- 瀏覽器擋咗自動播放時 -->
+      <button id="startBtn" class="start-btn" hidden>▶ 撳一下開始播放</button>
+    </div>
+
+    <aside class="side">
+      <section class="now">
+        <div class="label">正在播</div>
+        <div id="nowTitle" class="now-title">—</div>
+        <div id="nowBy" class="now-by"></div>
+        <div class="bar"><div id="bar"></div></div>
+      </section>
+
+      <section class="next">
+        <div class="label">下一首 <span id="count"></span></div>
+        <ol id="queue"></ol>
+      </section>
+
+      <section class="join">
+        <img class="qr" alt="QR code">
+        <div>
+          <div class="join-text">掃描點歌</div>
+          <div class="url"></div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <div id="toasts" class="toasts"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/tv.js"></script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>

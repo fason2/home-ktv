@@ -1,0 +1,66 @@
+# 🎤 Home KTV
+
+用 YouTube 做歌源嘅區網點歌系統：一部電腦駁 HDMI 播歌，大家用手機 scan 電視上嘅 QR code 點歌。
+
+- 手機搜尋 YouTube（自動加「KTV」搵伴唱版），亦可以貼 YouTube 連結
+- 點歌、⚡ 插隊、刪歌、上移／下移
+- ⏸ 暫停、⏭ 切歌、⏹ 停唱（歌單保留，撳 ▶ 繼續）
+- 切歌、刪歌、停唱之後 6 秒內可以「復原」
+- 🏆 排行榜（今晚／歷來，播咗 30 秒先計一次）、🕘 已唱（可以一撳重唱）
+- 同一首歌唔可以重複點
+- 唔使 API key，唔使裝 app
+
+## 第一次設定（Windows 播歌電腦）
+
+1. 裝 **Node.js**（LTS 版）：<https://nodejs.org>
+2. 攞 code，揀其中一個方法：
+   - 有裝 Git：`git clone https://github.com/fason2/home-ktv.git`
+   - 冇裝 Git：喺 GitHub 撳 **Code → Download ZIP**，然後解壓
+3. Wi-Fi 要設定做 **私人網絡**：設定 → 網路和網際網路 → Wi-Fi → 揀你個網絡 → 網路設定檔類型 → **私人**
+4. Double-click **`開始KTV.bat`**
+   - 第一次會自動裝套件，要等一陣
+   - Windows 防火牆彈窗時撳 **允許**，記得剔「私人網路」
+
+## 每次用
+
+1. Double-click **`開始KTV.bat`**
+2. Brave 會自動全螢幕開電視播放頁，畫面上有 QR code
+3. 大家用手機（要連同一個 Wi-Fi）scan QR code 點歌
+4. 完場：`Alt+F4` 閂 Brave，再閂黑色 server 視窗
+
+> 如果電視畫面出「撳一下開始播放」，用滑鼠撳一下就得，原因係瀏覽器擋咗自動播放。
+
+## Update
+
+```
+git pull
+npm install
+```
+
+冇用 Git 嘅話，重新 Download ZIP，覆蓋舊檔案就得。`data/` 資料夾入面係排行榜同歌單，唔好刪佢。
+
+## 喺 Mac 開發／測試
+
+```
+npm install
+npm run dev        # 改 code 會自動重開
+```
+
+- 電視頁：<http://localhost:3000/tv>
+- 手機：scan 電視頁上嘅 QR code
+- Double-click `開始KTV.command` 就會好似 Windows 咁全螢幕開
+
+## 常見問題
+
+| 問題 | 解決方法 |
+|---|---|
+| 手機開唔到網頁 | 確認手機同電腦連同一個 Wi-Fi；Windows 網絡要設做「私人」；防火牆要允許 Node.js。酒店或者 party room 嘅 Wi-Fi 可能禁止裝置之間互連，可以改用手機熱點 |
+| QR code 個 IP 唔啱 | 抄 `config.example.json` 做 `config.json`，喺 `"host"` 填正確 IP（喺 cmd 打 `ipconfig` 睇） |
+| 某首歌播唔到 | 嗰條片唔俾嵌入播放，系統會自動跳過，揀第二個版本就得 |
+| 搜尋唔到嘢 | YouTube 可能改咗版，行 `npm update youtubei.js`；期間可以用「貼連結」頂住 |
+| 全螢幕開咗喺手提電腦個 mon，唔係電視 | 撳 `Win + Shift + ←/→` 將視窗搬去電視，或者將顯示設定改做「複製」 |
+| Port 3000 被佔用 | `config.json` 改 `"port"`，例如 `3001` |
+
+## 技術
+
+Node.js、Express、Socket.IO（即時同步）、YouTube IFrame Player API（播放）、[youtubei.js](https://github.com/LuanRT/YouTube.js)（搜尋）。資料存喺 `data/*.json`。

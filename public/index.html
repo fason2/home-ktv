@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0b14">
+  <title>🎤 點歌</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <!-- 正在播 + 控制 -->
+  <header class="now">
+    <img id="npThumb" class="np-thumb" alt="">
+    <div class="np-info">
+      <div id="npTitle" class="np-title">未有歌</div>
+      <div id="npBy" class="np-by"></div>
+      <div class="np-bar"><div id="npBar"></div></div>
+    </div>
+    <div class="controls">
+      <button id="btnToggle" class="ctl" aria-label="暫停／繼續">▶</button>
+      <button id="btnSkip" class="ctl" aria-label="切歌">⏭</button>
+      <button id="btnStop" class="ctl" aria-label="停唱">⏹</button>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button data-tab="search" class="active">🔍 搜尋</button>
+    <button data-tab="queue">📋 歌單 <b id="qCount"></b></button>
+    <button data-tab="rank">🏆 排行</button>
+    <button data-tab="history">🕘 已唱</button>
+  </nav>
+
+  <main>
+    <section id="tab-search" class="tab active">
+      <form id="searchForm" class="search">
+        <input id="q" type="search" placeholder="歌名／歌手，或者貼 YouTube 連結" autocomplete="off" enterkeyhint="search">
+        <button type="submit">搜尋</button>
+      </form>
+      <label class="ktv-toggle"><input id="ktvOnly" type="checkbox" checked> 自動加「KTV」搵伴唱版</label>
+      <div id="results" class="list"></div>
+    </section>
+
+    <section id="tab-queue" class="tab">
+      <div id="queue" class="list"></div>
+    </section>
+
+    <section id="tab-rank" class="tab">
+      <div class="seg">
+        <button data-rank="tonight" class="active">今晚</button>
+        <button data-rank="allTime">歷來</button>
+      </div>
+      <div id="rank" class="list"></div>
+    </section>
+
+    <section id="tab-history" class="tab">
+      <div id="history" class="list"></div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" hidden>
+    <span id="toastMsg"></span>
+    <button id="toastUndo" hidden>復原</button>
+  </div>
+
+  <!-- 第一次入嚟打名 -->
+  <dialog id="nameDlg">
+    <form method="dialog">
+      <h2>🎤 你叫咩名？</h2>
+      <p>點歌時會顯示喺電視上</p>
+      <input id="nameInput" maxlength="20" placeholder="例如：阿明" required>
+      <button>開始點歌</button>
+    </form>
+  </dialog>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

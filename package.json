@@ -1,0 +1,23 @@
+{
+  "name": "home-ktv",
+  "version": "1.0.0",
+  "description": "區網 YouTube KTV 點歌系統：電腦播歌投電視，大家用手機 scan QR code 點歌",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "tv": "node server.js --open",
+    "dev": "node --watch server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "private": true,
+  "license": "MIT",
+  "dependencies": {
+    "express": "^5.3.0",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.4",
+    "youtubei.js": "^18.3.0"
+  }
+}
