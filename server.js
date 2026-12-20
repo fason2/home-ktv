@@ -440,6 +440,55 @@ app.get('/api/search', async (req, res) => {
 
 app.get('/api/ranking', (_req, res) => res.json(ranking()));
 
+// ---- 音效板 ----
+// synth：電視頁用 Web Audio 即場合成；tts：用電腦嘅語音讀出嚟；file：sounds/ 資料夾入面自己放嘅聲
+const BUILTIN_SFX = [
+  { id: 'applause', kind: 'synth', emoji: '👏', label: '掌聲', dur: 3 },
+  { id: 'drumroll', kind: 'synth', emoji: '🥁', label: '鼓聲', dur: 3.2, loud: true },
+  { id: 'rimshot', kind: 'synth', emoji: '🤣', label: '嘭嚓', dur: 1.4 },
+  { id: 'airhorn', kind: 'synth', emoji: '📯', label: '氣笛', dur: 1.6, loud: true },
+  { id: 'ding', kind: 'synth', emoji: '🔔', label: '叮', dur: 1.5 },
+  { id: 'wrong', kind: 'synth', emoji: '❌', label: '錯', dur: 1 },
+  { id: 'sad', kind: 'synth', emoji: '😢', label: '失望', dur: 2.4 },
+  { id: 'tada', kind: 'synth', emoji: '🎺', label: 'Ta-da', dur: 1.6 },
+  { id: 'encore', kind: 'tts', emoji: '🙌', label: '安哥！', text: '安哥！安哥！', dur: 2 },
+  { id: 'good', kind: 'tts', emoji: '👍', label: '好嘢！', text: '好嘢！', dur: 1.2 },
+  { id: 'haha', kind: 'tts', emoji: '😆', label: '哈哈哈', text: '哈哈哈哈哈', dur: 1.8 },
+  { id: 'more', kind: 'tts', emoji: '🎤', label: '再嚟一首！', text: '再嚟一首！', dur: 1.6 },
+];
+const SOUNDS_DIR = path.join(ROOT, 'sounds');
+const SOUND_EXT = /\.(mp3|m4a|aac|wav|ogg|oga|webm)$/i;
+const SFX_COOLDOWN_MS = 3000;
+const SFX_LOUD_COOLDOWN_MS = 10000;
+const SFX_FILE_MAX_SEC = 8;
+let sfxPlaying = [];          // 每個播緊嘅聲幾時完
+const sfxLoudLast = {};
+
+// sounds/ 入面嘅聲音檔：檔名就係掣嘅名，開頭可以加 emoji，例如「🙌 阿明口頭禪.mp3」
+let customCache = { at: 0, list: [] };
+function customSounds() {
+  if (Date.now() - customCache.at < 5000) return customCache.list;
+  let list = [];
+  try {
+    list = fs.readdirSync(SOUNDS_DIR)
+      .filter((f) => SOUND_EXT.test(f) && fs.statSync(path.join(SOUNDS_DIR, f)).size <= 3 * 1024 * 1024)
+      .sort((a, b) => a.localeCompare(b, 'zh-HK'))
+      .slice(0, 24)
+      .map((f) => {
+        const name = f.replace(SOUND_EXT, '').trim();
+        const m = name.match(/^(\p{Extended_Pictographic}[\p{Extended_Pictographic}\uFE0F\u200D]*)\s*(.+)$/u);
+        return {
+          id: `f:${f}`, kind: 'file', emoji: m ? m[1] : '🔊', label: (m ? m[2] : name).slice(0, 12),
+          url: `/sounds/${encodeURIComponent(f)}`, dur: 4,
+        };
+      });
+  } catch {}
+  customCache = { at: Date.now(), list };
+  return list;
+}
+const sfxList = () => [...BUILTIN_SFX, ...customSounds()];
+app.use('/sounds', express.static(SOUNDS_DIR));
+
 // ---- 歌手瀏覽：唔知唱咩就揀歌手。可以喺 config.json 用 "artists" 換走 ----
 const DEFAULT_ARTISTS = [
   { group: '🔥 廣東歌', names: ['陳奕迅', '張學友', '劉德華', '黎明', '郭富城', '容祖兒', '楊千嬅', '鄭秀文', '古巨基', '李克勤', '張敬軒', '謝安琪', '衛蘭', '側田', '周柏豪', '吳雨霏', '薛凱琪', '陳慧琳', '林峯', '方大同'] },
@@ -450,6 +499,7 @@ const DEFAULT_ARTISTS = [
 ];
 const ARTISTS = Array.isArray(config.artists) && config.artists.length ? config.artists : DEFAULT_ARTISTS;
 app.get('/api/artists', (_req, res) => res.json({ groups: ARTISTS }));
+app.get('/api/sfx', (_req, res) => res.json({ list: sfxList().map(({ id, emoji, label }) => ({ id, emoji, label })) }));
 
 // ---- 搜尋建議（打字時用） ----
 const suggestCache = new Map();
@@ -613,6 +663,25 @@ io.on('connection', (socket) => {
     if (danmakuTimes.length >= 3) return { ok: false, error: '送得太快喇，等幾秒先' };
     danmakuTimes.push(now);
     io.emit('danmaku', { id: rid(), text: clean, by: cleanName(by) });
+  });
+
+  // 音效板：手機撳 → 電視播聲。每部手機 3 秒一次；全場同時最多 2 個聲；大聲嘅（氣笛等）全場 10 秒一次
+  let sfxLast = 0;
+  on('sfx', ({ id, by }) => {
+    const sfx = sfxList().find((x) => x.id === id);
+    if (!sfx) return { ok: false, error: '冇呢個音效' };
+    const now = Date.now();
+    if (now - sfxLast < SFX_COOLDOWN_MS) return { ok: false, error: '慢啲，3 秒先撳得一次' };
+    sfxPlaying = sfxPlaying.filter((t) => t > now);
+    if (sfxPlaying.length >= 2) return { ok: false, error: '太多聲喇，等一陣先' };
+    if (sfx.loud && now - (sfxLoudLast[id] || 0) < SFX_LOUD_COOLDOWN_MS) {
+      return { ok: false, error: `${sfx.emoji} ${sfx.label} 要等 ${Math.ceil((SFX_LOUD_COOLDOWN_MS - (now - sfxLoudLast[id])) / 1000)} 秒先用得` };
+    }
+    sfxLast = now;
+    if (sfx.loud) sfxLoudLast[id] = now;
+    sfxPlaying.push(now + sfx.dur * 1000);
+    io.emit('sfx', { id: sfx.id, kind: sfx.kind, emoji: sfx.emoji, label: sfx.label, text: sfx.text, url: sfx.url, dur: sfx.dur, by: cleanName(by) });
+    return { ok: true };
   });
 
   // 手機撳 emoji → 電視飄出嚟（每部手機每 2 秒最多 8 個）

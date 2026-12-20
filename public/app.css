@@ -137,3 +137,20 @@ dialog .ghost { background: transparent; color: var(--muted); margin-top: 6px; }
 .chips button:active { background: var(--pink); border-color: var(--pink); color: #fff; }
 .result-head { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; font-size: 15px; }
 .result-head button { padding: 6px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; white-space: nowrap; }
+
+/* 音效板 */
+.sfx-toggle { flex: 0 0 auto; width: 42px; padding: 0 !important; font-size: 20px !important; }
+.sfx-toggle.on { background: var(--pink) !important; border-color: var(--pink) !important; }
+.sfx-panel { margin: 0 0 8px; padding: 8px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
+.sfx-head { display: flex; justify-content: space-between; align-items: center; margin: 0 2px 8px; font-weight: 700; font-size: 14px; }
+.sfx-head small { color: var(--muted); font-weight: 400; margin-left: 4px; }
+.sfx-head button { width: 30px; height: 30px; border-radius: 50%; background: #2a2338; font-size: 13px; }
+.sfx-grid { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; max-height: 38vh; overflow-y: auto; }
+.sfx-grid button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 6px; border-radius: 12px;
+  background: #241e33; border: 1px solid #3a3150; user-select: none; -webkit-user-select: none; touch-action: manipulation; transition: opacity .2s; }
+.sfx-grid button .e { font-size: 24px; line-height: 1.1; }
+.sfx-grid button .l { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sfx-grid button.hit { animation: pop .3s ease-out; background: var(--pink); }
+.sfx-grid.cool button { opacity: .4; }
+.sfx-grid.cool::after { content: ''; position: sticky; bottom: 0; grid-column: 1 / -1; height: 3px; border-radius: 3px; background: var(--pink); animation: sfxCool 3s linear forwards; }
+@keyframes sfxCool { from { width: 100%; } to { width: 0; } }

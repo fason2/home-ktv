@@ -129,3 +129,21 @@ body:not(.mode-mv) .danmaku { --dm-top: 2vh; }
   animation: dmFly linear forwards; will-change: transform; }
 .dm-by { font-size: .6em; font-weight: 700; color: #ffd166; margin-right: .5em; vertical-align: .15em; }
 @keyframes dmFly { from { transform: translateX(0); } to { transform: translateX(var(--dm-dist)); } }
+
+/* 音效板：畫面上方中間彈出 */
+.sfx-pop { position: absolute; left: 0; right: 0; top: 18%; z-index: 6; display: flex; justify-content: center; gap: 2vw; pointer-events: none; }
+.sfx { display: flex; align-items: center; gap: .5em; padding: .35em .9em .35em .45em; border-radius: 999px;
+  background: rgba(0,0,0,.62); border: 2px solid rgba(255,255,255,.18); box-shadow: 0 10px 40px rgba(0,0,0,.45);
+  font-size: clamp(18px, 2.2vw, 44px); animation: sfxPop var(--life, 2.4s) ease-out forwards; }
+.sfx .e { font-size: 2em; line-height: 1; animation: sfxWiggle .5s ease-in-out 3; }
+.sfx .t { display: flex; flex-direction: column; line-height: 1.15; }
+.sfx .t b { font-weight: 800; color: #fff; }
+.sfx .t small { font-size: .55em; color: #ffd84d; }
+@keyframes sfxPop {
+  0% { opacity: 0; transform: scale(.4) translateY(20px); }
+  10% { opacity: 1; transform: scale(1.12); }
+  18% { transform: scale(1); }
+  80% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(.9) translateY(-14px); }
+}
+@keyframes sfxWiggle { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }

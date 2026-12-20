@@ -81,7 +81,13 @@
 
   <!-- 彈幕 + emoji，電視會飛／飄出嚟 -->
   <footer class="bottom-bar">
+    <!-- 音效板：撳 🥁 打開 -->
+    <div id="sfxPanel" class="sfx-panel" hidden>
+      <div class="sfx-head"><span>🥁 音效板 <small>電視即刻播</small></span><button id="sfxClose" type="button" aria-label="收埋">✕</button></div>
+      <div id="sfxGrid" class="sfx-grid"></div>
+    </div>
     <form id="dmForm" class="dm-form">
+      <button id="btnSfx" class="sfx-toggle" type="button" aria-label="音效板" aria-expanded="false">🥁</button>
       <input id="dmText" maxlength="30" placeholder="💬 打彈幕，電視即刻飛出嚟" autocomplete="off" enterkeyhint="send">
       <button type="submit">送出</button>
     </form>

@@ -473,6 +473,42 @@ $('dmForm').addEventListener('submit', async (e) => {
   if (res.ok) { $('dmText').value = ''; toast('💬 已送出，睇電視！', null, 1500); }
 });
 
+// ---------- 音效板 ----------
+let sfxLoaded = false;
+async function loadSfx() {
+  try {
+    const { list } = await fetch('/api/sfx').then((r) => r.json());
+    $('sfxGrid').innerHTML = list.map((s) =>
+      `<button type="button" data-sfx="${esc(s.id)}"><span class="e">${esc(s.emoji)}</span><span class="l">${esc(s.label)}</span></button>`).join('');
+    sfxLoaded = true;
+  } catch {
+    $('sfxGrid').innerHTML = '<div class="empty small">載入唔到，再撳一次 🥁</div>';
+  }
+}
+function toggleSfx(open = $('sfxPanel').hidden) {
+  $('sfxPanel').hidden = !open;
+  $('btnSfx').setAttribute('aria-expanded', open);
+  $('btnSfx').classList.toggle('on', open);
+  if (open) loadSfx(); // 每次打開都攞過，sounds 資料夾加咗新聲都即刻見到
+}
+$('btnSfx').addEventListener('click', () => toggleSfx());
+$('sfxClose').addEventListener('click', () => toggleSfx(false));
+
+let sfxCooldown = null;
+$('sfxGrid').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-sfx]');
+  if (!b || $('sfxGrid').classList.contains('cool')) return;
+  navigator.vibrate?.(15);
+  b.classList.add('hit');
+  setTimeout(() => b.classList.remove('hit'), 300);
+  const res = await send('sfx', { id: b.dataset.sfx });
+  if (!res.ok) return;
+  // 3 秒冷卻，掣會變暗，底下條 bar 慢慢縮
+  $('sfxGrid').classList.add('cool');
+  clearTimeout(sfxCooldown);
+  sfxCooldown = setTimeout(() => $('sfxGrid').classList.remove('cool'), 3000);
+});
+
 // ---------- Emoji ----------
 $('reactBar').addEventListener('click', (e) => {
   const b = e.target.closest('button');

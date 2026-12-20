@@ -264,6 +264,41 @@ socket.on('danmaku', ({ text, by }) => {
   el.addEventListener('animationend', () => el.remove());
 });
 
+// ---- 音效板 ----
+// 播音效嗰陣將首歌細聲少少，聽得清楚啲；幾個音效重疊都只會調一次，最後一個完咗先調返
+let duckCount = 0;
+let duckRestore = null;
+function duck(sec) {
+  if (!playerReady || !player.getVolume) return;
+  if (duckCount++ === 0) {
+    duckRestore = player.getVolume();
+    player.setVolume(Math.round(duckRestore * 0.55));
+  }
+  setTimeout(() => {
+    if (--duckCount === 0 && duckRestore != null) player.setVolume(duckRestore);
+  }, (sec + 0.3) * 1000);
+}
+
+let warnedNoVoice = false;
+socket.on('sfx', ({ kind, id, emoji, label, text, url, dur, by }) => {
+  duck(dur || 2);
+  if (kind === 'synth') Sfx.play(id);
+  else if (kind === 'file') Sfx.file(url);
+  else if (kind === 'tts' && !Sfx.speak(text) && !warnedNoVoice) {
+    warnedNoVoice = true;
+    showToast('呢部電腦冇中文語音，人聲音效改咗用「叮」聲（Windows 設定 → 語音 → 加入廣東話語音就有）');
+  }
+
+  const layer = $('sfxPop');
+  while (layer.childElementCount >= 3) layer.firstElementChild.remove();
+  const el = document.createElement('div');
+  el.className = 'sfx';
+  el.innerHTML = `<span class="e">${esc(emoji)}</span><span class="t"><b>${esc(kind === 'tts' ? text : label)}</b>${by ? `<small>${esc(by)}</small>` : ''}</span>`;
+  el.style.setProperty('--life', `${Math.max(1.8, Math.min(4, (dur || 2) + 0.6))}s`);
+  el.addEventListener('animationend', () => el.remove());
+  layer.appendChild(el);
+});
+
 // ---- Emoji 飄字 ----
 socket.on('react', ({ emoji, by }) => {
   const layer = $('reactions');
