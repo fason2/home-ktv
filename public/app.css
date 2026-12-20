@@ -121,3 +121,19 @@ dialog .ghost { background: transparent; color: var(--muted); margin-top: 6px; }
 /* 搜尋建議唔好跟「搜尋」掣嘅粉紅色樣式 */
 .search .suggest button { background: transparent; color: var(--text); border-radius: 0; font-weight: 400; padding: 11px 14px; }
 .search .suggest button:active { background: var(--card); }
+
+/* 載入更多 */
+.more { padding: 6px 0 10px; text-align: center; }
+.more-btn { padding: 10px 22px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); font-size: 14px; }
+.more .end { color: var(--muted); font-size: 13px; padding: 14px 0; }
+.empty.small { padding: 18px 10px; }
+
+/* 歌手瀏覽 */
+.artist-group { margin: 8px 0 4px; }
+.ag-title { font-size: 13px; color: var(--muted); margin: 0 2px 6px; }
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 0 2px 6px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.chips::-webkit-scrollbar { display: none; }
+.chips button { flex: 0 0 auto; padding: 8px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 14px; white-space: nowrap; }
+.chips button:active { background: var(--pink); border-color: var(--pink); color: #fff; }
+.result-head { display: flex; align-items: center; gap: 10px; margin: 8px 0 4px; font-size: 15px; }
+.result-head button { padding: 6px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); font-size: 13px; white-space: nowrap; }

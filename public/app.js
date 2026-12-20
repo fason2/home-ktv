@@ -62,12 +62,16 @@ else {
 }
 
 // ---------- 分頁 ----------
+const tabScroll = {};
 document.querySelectorAll('.tabs button').forEach((b) =>
   b.addEventListener('click', () => {
+    // 每個分頁記住碌到邊，返嚟唔使由頭碌過
+    const prev = document.querySelector('.tabs button.active')?.dataset.tab;
+    if (prev) tabScroll[prev] = window.scrollY;
     document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('active', x === b));
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === `tab-${b.dataset.tab}`));
     if (b.dataset.tab === 'rank') loadRank();
-    window.scrollTo({ top: 0 });
+    window.scrollTo({ top: tabScroll[b.dataset.tab] || 0 });
   })
 );
 document.querySelectorAll('.seg button').forEach((b) =>
@@ -105,32 +109,139 @@ $('btnStop').addEventListener('click', () => {
   if (confirm('確定停唱？（歌單會保留，撳 ▶ 可以繼續）')) send('stop');
 });
 
-// ---------- 搜尋 ----------
-$('searchForm').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const q = $('q').value.trim();
+// ---------- 搜尋（碌到底自動載入更多；結果會記住） ----------
+// search：而家顯示緊嘅搜尋。ktv = 實際有冇加「KTV」（搵唔到 KTV 版會變 false）
+let search = { q: '', ktv: true, artist: false, page: 0, hasMore: false, loading: false, noKtv: false, error: '' };
+const searchMemo = new Map(); // 「搜尋字|ktv」→ 已經載入咗嘅結果，再搜即刻出
+const memoKey = (q, ktv) => `${q}|${ktv ? 1 : 0}`;
+
+function saveSearch() {
+  if (search.q) searchMemo.set(memoKey(search.q, search.ktvAsked), { ...search, results: [...results] });
+  try {
+    sessionStorage.setItem('ktvSearch', JSON.stringify(searched ? { ...search, loading: false, results } : null));
+  } catch {}
+}
+
+async function fetchPage(page) {
+  const r = await fetch(`/api/search?q=${encodeURIComponent(search.q)}&ktv=${search.ktv ? 1 : 0}&page=${page}`);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || '搜尋失敗');
+  return j;
+}
+
+async function runSearch(q, { artist = false } = {}) {
+  q = q.trim();
   if (!q) return;
+  $('q').value = q;
   $('q').blur();
   hideSuggest();
   searched = true;
-  $('results').innerHTML = '<div class="loading">搜尋緊…</div>';
-  try {
-    const r = await fetch(`/api/search?q=${encodeURIComponent(q)}&ktv=${$('ktvOnly').checked ? 1 : 0}`);
-    const j = await r.json();
-    if (!r.ok) throw new Error(j.error);
-    results = j.results;
-    noKtvNote = !!j.noKtv && results.length > 0;
-    for (const v of results) if (v.blocked) blocked[v.videoId] = v.blocked;
+  const ktvAsked = $('ktvOnly').checked;
+  window.scrollTo({ top: 0 });
+
+  // 之前搜過：即刻顯示
+  const memo = searchMemo.get(memoKey(q, ktvAsked));
+  if (memo) {
+    search = { ...memo, artist, loading: false };
+    results = [...memo.results];
     renderResults();
+    saveSearch();
+    return;
+  }
+
+  search = { q, ktv: ktvAsked, ktvAsked, artist, page: 0, hasMore: false, loading: true, noKtv: false, error: '' };
+  results = [];
+  $('results').innerHTML = '<div class="loading">搜尋緊…</div>';
+  renderMore();
+  const mine = search;
+  try {
+    const j = await fetchPage(0);
+    if (search !== mine) return; // 期間搜咗第二樣
+    if (j.noKtv) { search.ktv = false; search.noKtv = j.results.length > 0; }
+    results = j.results;
+    search.hasMore = !!j.hasMore;
+    for (const v of results) if (v.blocked) blocked[v.videoId] = v.blocked;
     checkPlayable(results);
   } catch (err) {
-    $('results').innerHTML = `<div class="empty">${esc(err.message || '搜尋失敗')}</div>`;
+    if (search !== mine) return;
+    search.error = err.message || '搜尋失敗';
   }
+  search.loading = false;
+  renderResults();
+  saveSearch();
+}
+
+async function loadMore() {
+  if (!searched || search.loading || !search.hasMore || search.error) return;
+  search.loading = true;
+  renderMore();
+  const mine = search;
+  try {
+    const j = await fetchPage(search.page + 1);
+    if (search !== mine) return;
+    search.page += 1;
+    search.hasMore = !!j.hasMore;
+    const have = new Set(results.map((v) => v.videoId));
+    const fresh = j.results.filter((v) => !have.has(v.videoId));
+    results.push(...fresh);
+    checkPlayable(fresh);
+  } catch {
+    if (search !== mine) return;
+    toast('⚠ 載入唔到，再碌落去試多次');
+  }
+  search.loading = false;
+  renderResults();
+  saveSearch();
+  keepFilling();
+}
+
+// 載完一頁之後，如果仲見到底（例如部機好高），就繼續載，直至填滿畫面
+function keepFilling() {
+  requestAnimationFrame(() => {
+    if ($('tab-search').classList.contains('active') && $('more').getBoundingClientRect().top < innerHeight + 600) loadMore();
+  });
+}
+
+// 碌到差唔多底就自動載入下一頁
+new IntersectionObserver((entries) => {
+  if (entries.some((en) => en.isIntersecting) && $('tab-search').classList.contains('active')) loadMore();
+}, { rootMargin: '600px 0px' }).observe($('more'));
+
+function renderMore() {
+  const el = $('more');
+  if (!searched || search.error || (!results.length && !search.loading)) { el.innerHTML = ''; return; }
+  el.innerHTML = search.loading
+    ? '<div class="loading">載入緊…</div>'
+    : search.hasMore
+      ? '<button id="btnMore" class="more-btn" type="button">載入更多</button>'
+      : `<div class="end">— 冇更多喇（共 ${results.length} 首）—</div>`;
+}
+$('more').addEventListener('click', (e) => { if (e.target.id === 'btnMore') loadMore(); });
+
+$('searchForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  runSearch($('q').value);
 });
 
-// 清空搜尋框 → 返去熱門歌
+function backToHome() {
+  searched = false;
+  results = [];
+  search = { ...search, q: '', artist: false };
+  $('q').value = '';
+  renderResults();
+  saveSearch();
+}
+
+// 清空搜尋框 → 返去歌手同熱門歌
 $('q').addEventListener('input', () => {
-  if (!$('q').value.trim() && searched) { searched = false; results = []; renderResults(); }
+  if (!$('q').value.trim() && searched) backToHome();
+});
+
+// 揀歌手
+$('results').addEventListener('click', (e) => {
+  const a = e.target.closest('[data-artist]');
+  if (a) return runSearch(a.dataset.artist, { artist: true });
+  if (e.target.closest('#backHome')) backToHome();
 });
 
 // ---------- 搜尋建議 ----------
@@ -199,12 +310,18 @@ function songRow(v, { extra = '', showAdd = true } = {}) {
   </div>`;
 }
 
-let noKtvNote = false;
 function renderResults() {
+  renderMore();
   if (!searched) return renderHot();
-  $('results').innerHTML = results.length
-    ? (noKtvNote ? '<div class="section-title"><small>搵唔到 KTV 版，以下係一般結果</small></div>' : '') + results.map((v) => songRow(v)).join('')
-    : '<div class="empty">搵唔到，試吓第二啲字眼<br>或者喺 YouTube app 撳「分享 → 複製連結」再貼入嚟</div>';
+  if (search.loading && !results.length) return;
+  const head = search.artist
+    ? `<div class="result-head"><button id="backHome" type="button">← 歌手</button><span>🎤 <b>${esc(search.q)}</b> 嘅${search.ktv ? ' KTV ' : ''}歌</span></div>`
+    : '';
+  $('results').innerHTML = search.error
+    ? `<div class="empty">${esc(search.error)}</div>`
+    : results.length
+      ? head + (search.noKtv ? '<div class="section-title"><small>搵唔到 KTV 版，以下係一般結果</small></div>' : '') + results.map((v) => songRow(v)).join('')
+      : head + '<div class="empty">搵唔到，試吓第二啲字眼<br>或者喺 YouTube app 撳「分享 → 複製連結」再貼入嚟</div>';
 }
 
 // 點歌／插隊掣（搜尋、排行、已唱都用）
@@ -217,16 +334,39 @@ document.addEventListener('click', (e) => {
   if (v) { b.disabled = true; addSong(v, !!b.dataset.next); }
 });
 
-// 搜尋頁未打字時：熱門歌
+// ---------- 搜尋頁未打字時：歌手瀏覽 + 熱門歌 ----------
+let artistGroups = [];
+fetch('/api/artists').then((r) => r.json()).then((j) => { artistGroups = j.groups || []; if (!searched) renderHot(); }).catch(() => {});
+
 function renderHot() {
+  const artists = artistGroups.length
+    ? `<div class="section-title">🎤 唔知唱咩？揀個歌手</div>` +
+      artistGroups.map((g) => `<div class="artist-group">
+        <div class="ag-title">${esc(g.group)}</div>
+        <div class="chips">${g.names.map((n) => `<button type="button" data-artist="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+      </div>`).join('')
+    : '';
   const list = (rankData?.allTime || []).slice(0, 20);
-  $('results').innerHTML = list.length
+  const hot = list.length
     ? `<div class="section-title">🔥 熱門歌 <small>（最多人唱，一撳就點）</small></div>` +
       list.map((s, i) => songRow(s, { extra: `${i < 3 ? ['🥇', '🥈', '🥉'][i] : `#${i + 1}`} · 唱咗 ${s.count} 次` })).join('')
     : rankData
-      ? '<div class="empty">打歌名或者歌手搜尋 🎶<br>唱多幾首，呢度就會出熱門歌</div>'
+      ? '<div class="empty small">唱多幾首，呢度就會出熱門歌 🎶</div>'
       : '';
+  $('results').innerHTML = artists + hot;
 }
+
+// 重新開頁面：還原上次嘅搜尋結果
+try {
+  const saved = JSON.parse(sessionStorage.getItem('ktvSearch') || 'null');
+  if (saved?.q && Array.isArray(saved.results)) {
+    search = { ...saved, loading: false };
+    results = saved.results;
+    searched = true;
+    $('q').value = saved.q;
+    searchMemo.set(memoKey(saved.q, saved.ktvAsked), { ...search, results: [...results] });
+  }
+} catch {}
 
 // ---------- 歌單 ----------
 function renderQueue() {

@@ -213,7 +213,6 @@ async function getYt(fresh = false) {
   return yt;
 }
 
-const searchCache = new Map();
 const KTV_WORDS = /(ktv|karaoke|卡拉|伴奏|伴唱|純音樂|instrumental)/i;
 
 function parseVideoId(q) {
@@ -221,26 +220,64 @@ function parseVideoId(q) {
   return m ? m[1] : null;
 }
 
+// 搜尋結果分頁快取：同一個搜尋字 30 分鐘內唔會再問 YouTube；碌到底就用 continuation 攞下一頁
+const SEARCH_TTL = 30 * 60 * 1000;
+const SEARCH_MAX_PAGES = 15;     // 每個搜尋最多 15 頁（大約 300 首）
+const searchSessions = new Map(); // query → { at, pages: [[...]], seen: Set, cursor, pending }
+
+const ktvQuery = (q, ktv) => (ktv && !KTV_WORDS.test(q) ? `${q} KTV` : q);
+
+function toResult(v) {
+  return {
+    videoId: v.id,
+    title: v.title?.toString() || '',
+    channel: v.author?.name || '',
+    duration: v.duration?.text || '',
+    thumb: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`,
+  };
+}
+
+function takeNew(session, res) {
+  const out = [];
+  for (const v of res.results || []) {
+    if (v.type !== 'Video' || !v.id || session.seen.has(v.id)) continue;
+    session.seen.add(v.id);
+    out.push(toResult(v));
+  }
+  return out;
+}
+
+// 攞某個搜尋字嘅第 page 頁（由 0 開始）；回傳 { results, hasMore }
+async function searchPage(query, page = 0) {
+  let session = searchSessions.get(query);
+  if (!session || Date.now() - session.at > SEARCH_TTL) {
+    session = { at: Date.now(), pages: [], seen: new Set(), cursor: null, done: false, pending: null };
+    searchSessions.set(query, session);
+    if (searchSessions.size > 200) searchSessions.delete(searchSessions.keys().next().value);
+  }
+  // 逐頁補到要嘅嗰頁（通常只係下一頁）
+  while (session.pages.length <= page && !session.done) {
+    if (!session.pending) {
+      session.pending = (async () => {
+        let res;
+        if (!session.cursor) {
+          try { res = await (await getYt()).search(query, { type: 'video' }); }
+          catch { res = await (await getYt(true)).search(query, { type: 'video' }); }
+        } else {
+          res = await session.cursor.getContinuation();
+        }
+        session.pages.push(takeNew(session, res));
+        session.cursor = res.has_continuation ? res : null;
+        session.done = !session.cursor || session.pages.length >= SEARCH_MAX_PAGES;
+      })().finally(() => { session.pending = null; });
+    }
+    await session.pending;
+  }
+  return { results: session.pages[page] || [], hasMore: session.pages.length > page + 1 || !session.done };
+}
+
 async function searchYoutube(q, ktv) {
-  const query = ktv && !KTV_WORDS.test(q) ? `${q} KTV` : q;
-  const cached = searchCache.get(query);
-  if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.results;
-
-  let res;
-  try { res = await (await getYt()).search(query, { type: 'video' }); }
-  catch { res = await (await getYt(true)).search(query, { type: 'video' }); }
-
-  const results = (res.results || [])
-    .filter((v) => v.type === 'Video' && v.id)
-    .map((v) => ({
-      videoId: v.id,
-      title: v.title?.toString() || '',
-      channel: v.author?.name || '',
-      duration: v.duration?.text || '',
-      thumb: `https://i.ytimg.com/vi/${v.id}/mqdefault.jpg`,
-    }));
-  searchCache.set(query, { at: Date.now(), results });
-  return results;
+  return (await searchPage(ktvQuery(q, ktv), 0)).results;
 }
 
 // ---------- 檢查片可唔可以喺嵌入播放器播 ----------
@@ -390,10 +427,11 @@ app.get('/api/search', async (req, res) => {
     const id = parseVideoId(q);
     if (id) return res.json({ results: [await lookupLink(id)] });
     const ktv = req.query.ktv === '1';
-    let results = await searchYoutube(q, ktv);
-    // 搵唔到 KTV 版 → 改搜一般結果
-    if (!results.length && ktv) return res.json({ results: await searchYoutube(q, false), noKtv: true });
-    res.json({ results });
+    const page = Math.max(0, Math.min(SEARCH_MAX_PAGES - 1, Number(req.query.page) || 0));
+    const first = await searchPage(ktvQuery(q, ktv), page);
+    // 第一頁搵唔到 KTV 版 → 改搜一般結果（手機之後用 ktv=0 攞下一頁）
+    if (page === 0 && !first.results.length && ktv) return res.json({ ...(await searchPage(q, 0)), noKtv: true });
+    res.json(first);
   } catch (e) {
     console.error('搜尋出錯：', e.message);
     res.status(502).json({ error: '搜尋失敗，請再試一次，或者直接貼 YouTube 連結' });
@@ -401,6 +439,17 @@ app.get('/api/search', async (req, res) => {
 });
 
 app.get('/api/ranking', (_req, res) => res.json(ranking()));
+
+// ---- 歌手瀏覽：唔知唱咩就揀歌手。可以喺 config.json 用 "artists" 換走 ----
+const DEFAULT_ARTISTS = [
+  { group: '🔥 廣東歌', names: ['陳奕迅', '張學友', '劉德華', '黎明', '郭富城', '容祖兒', '楊千嬅', '鄭秀文', '古巨基', '李克勤', '張敬軒', '謝安琪', '衛蘭', '側田', '周柏豪', '吳雨霏', '薛凱琪', '陳慧琳', '林峯', '方大同'] },
+  { group: '✨ 新一代', names: ['MC張天賦', '姜濤', '盧瀚霆', '林家謙', '炎明熹', 'Gareth.T', '陳卓賢', 'Serrini', '馮允謙', '洪嘉豪', '吳林峰', '陳蕾'] },
+  { group: '🎸 樂隊組合', names: ['Beyond', 'MIRROR', 'Twins', 'Dear Jane', 'RubberBand', 'Supper Moment', 'ERROR', '達明一派', '太極', 'C AllStar'] },
+  { group: '🎤 國語歌', names: ['周杰倫', '林俊傑', '五月天', '鄧紫棋', '蔡依林', '孫燕姿', '王力宏', '張惠妹', '梁靜茹', '田馥甄', '李榮浩', '薛之謙', '周興哲', '毛不易'] },
+  { group: '📼 經典金曲', names: ['張國榮', '梅艷芳', '王菲', '譚詠麟', '許冠傑', '林子祥', '葉蒨文', '陳百強', '徐小鳳', '羅文', '甄妮', '關正傑', '王傑', '劉美君'] },
+];
+const ARTISTS = Array.isArray(config.artists) && config.artists.length ? config.artists : DEFAULT_ARTISTS;
+app.get('/api/artists', (_req, res) => res.json({ groups: ARTISTS }));
 
 // ---- 搜尋建議（打字時用） ----
 const suggestCache = new Map();
