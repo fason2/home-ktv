@@ -33,10 +33,16 @@
   <main>
     <section id="tab-search" class="tab active">
       <form id="searchForm" class="search">
-        <input id="q" type="search" placeholder="歌名／歌手，或者貼 YouTube 連結" autocomplete="off" enterkeyhint="search">
+        <div class="search-box">
+          <input id="q" type="search" placeholder="歌名／歌手，或者貼 YouTube 連結" autocomplete="off" enterkeyhint="search">
+          <ul id="suggest" class="suggest" hidden></ul>
+        </div>
         <button type="submit">搜尋</button>
       </form>
-      <label class="ktv-toggle"><input id="ktvOnly" type="checkbox" checked> 自動加「KTV」搵伴唱版</label>
+      <div class="search-opts">
+        <label class="ktv-toggle"><input id="ktvOnly" type="checkbox" checked> 自動加「KTV」搵伴唱版</label>
+        <button id="btnRename" class="me" type="button">🎤 <b id="meName">—</b> ✎</button>
+      </div>
       <div id="results" class="list"></div>
     </section>
 
@@ -72,10 +78,16 @@
     </section>
   </main>
 
-  <!-- 撳 emoji，電視會飄出嚟 -->
-  <footer id="reactBar" class="react-bar">
-    <button>👏</button><button>🔥</button><button>❤️</button><button>😂</button>
-    <button>🎉</button><button>💯</button><button>🍻</button><button>😭</button>
+  <!-- 彈幕 + emoji，電視會飛／飄出嚟 -->
+  <footer class="bottom-bar">
+    <form id="dmForm" class="dm-form">
+      <input id="dmText" maxlength="30" placeholder="💬 打彈幕，電視即刻飛出嚟" autocomplete="off" enterkeyhint="send">
+      <button type="submit">送出</button>
+    </form>
+    <div id="reactBar" class="react-bar">
+      <button>👏</button><button>🔥</button><button>❤️</button><button>😂</button>
+      <button>🎉</button><button>💯</button><button>🍻</button><button>😭</button>
+    </div>
   </footer>
 
   <div id="toast" class="toast" hidden>
@@ -85,11 +97,12 @@
 
   <!-- 第一次入嚟打名 -->
   <dialog id="nameDlg">
-    <form method="dialog">
-      <h2>🎤 你叫咩名？</h2>
-      <p>點歌時會顯示喺電視上</p>
-      <input id="nameInput" maxlength="20" placeholder="例如：阿明" required>
-      <button>開始點歌</button>
+    <form id="nameForm">
+      <h2 id="nameTitle">🎤 你叫咩名？</h2>
+      <p>點歌同彈幕會顯示呢個名。部手機會記住，下次唔使再打</p>
+      <input id="nameInput" maxlength="20" placeholder="例如：阿明" required autocomplete="nickname">
+      <button id="nameSave">開始點歌</button>
+      <button id="nameCancel" type="button" class="ghost" hidden>取消</button>
     </form>
   </dialog>
 

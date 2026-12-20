@@ -118,3 +118,14 @@ body.mode-mv .corner-qr { display: block; }
 /* MV 模式：工具列放左上角，唔好遮住 QR code */
 body.mode-mv .tvbar { right: auto; left: 14px; }
 body.is-idle .corner-qr { display: none; }
+
+/* ---------- 彈幕 ---------- */
+.danmaku { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden;
+  --dm-top: calc(clamp(30px, 2.6vw, 52px) + 1.5vh); --dm-lane: clamp(34px, 3.4vw, 64px); }
+body:not(.mode-mv) .danmaku { --dm-top: 2vh; }
+.dm { position: absolute; left: 100%; white-space: nowrap; font-weight: 800; color: #fff;
+  font-size: clamp(20px, 2.1vw, 42px); line-height: 1.2;
+  text-shadow: 0 0 3px #000, 0 0 3px #000, 2px 2px 4px rgba(0,0,0,.9);
+  animation: dmFly linear forwards; will-change: transform; }
+.dm-by { font-size: .6em; font-weight: 700; color: #ffd166; margin-right: .5em; vertical-align: .15em; }
+@keyframes dmFly { from { transform: translateX(0); } to { transform: translateX(var(--dm-dist)); } }

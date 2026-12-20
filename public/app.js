@@ -9,16 +9,57 @@ let searched = false;      // 未搜尋／清咗搜尋 → 顯示熱門歌
 const blocked = {};        // videoId → 播唔到嘅原因
 let rankData = null;
 let rankKind = 'tonight';
-let myName = localStorage.getItem('ktvName') || '';
+// ---------- 名：記喺部手機度 ----------
+// 三重保險：localStorage、cookie（唔理 port）、server 記住呢部手機（device id／IP）
+const getCookie = (k) => decodeURIComponent((document.cookie.match(new RegExp(`(?:^|; )${k}=([^;]*)`)) || [])[1] || '');
+const setCookie = (k, v) => { document.cookie = `${k}=${encodeURIComponent(v)}; max-age=31536000; path=/; SameSite=Lax`; };
+const store = {
+  get(k) { try { return localStorage.getItem(k) || getCookie(k); } catch { return getCookie(k); } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} setCookie(k, v); },
+};
 
-// ---------- 名 ----------
+let deviceId = store.get('ktvDevice');
+if (!/^[a-z0-9]{8,40}$/i.test(deviceId)) deviceId = Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('');
+store.set('ktvDevice', deviceId);
+
+let myName = store.get('ktvName');
 const dlg = $('nameDlg');
-if (!myName) dlg.showModal();
-dlg.addEventListener('close', () => {
-  myName = $('nameInput').value.trim() || '無名氏';
-  localStorage.setItem('ktvName', myName);
+
+function saveName(name) {
+  myName = name;
+  store.set('ktvName', name);
+  $('meName').textContent = name;
+  fetch('/api/me', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ device: deviceId, name }) }).catch(() => {});
+}
+
+function askName(rename = false) {
+  $('nameTitle').textContent = rename ? '✎ 改名' : '🎤 你叫咩名？';
+  $('nameInput').value = rename ? myName : '';
+  $('nameCancel').hidden = !rename;
+  $('nameSave').textContent = rename ? '儲存' : '開始點歌';
+  dlg.showModal();
+}
+
+$('nameForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('nameInput').value.trim();
+  if (!name) return;
+  const renamed = myName && myName !== name;
+  saveName(name);
+  dlg.close();
+  if (renamed) toast(`✓ 改咗名做「${name}」`);
 });
-dlg.addEventListener('cancel', (e) => e.preventDefault());
+$('nameCancel').addEventListener('click', () => dlg.close());
+dlg.addEventListener('cancel', (e) => { if (!myName) e.preventDefault(); }); // 第一次一定要打名
+$('btnRename').addEventListener('click', () => askName(true));
+
+if (myName) saveName(myName); // 同步返去 server／cookie
+else {
+  // 呢部手機之前喺呢度打過名？（例如 scan app 嘅瀏覽器冇記低）
+  fetch(`/api/me?device=${deviceId}`).then((r) => r.json()).then(({ name }) => {
+    if (name) { saveName(name); toast(`👋 歡迎返嚟，${name}`); } else askName();
+  }).catch(() => askName());
+}
 
 // ---------- 分頁 ----------
 document.querySelectorAll('.tabs button').forEach((b) =>
@@ -70,6 +111,7 @@ $('searchForm').addEventListener('submit', async (e) => {
   const q = $('q').value.trim();
   if (!q) return;
   $('q').blur();
+  hideSuggest();
   searched = true;
   $('results').innerHTML = '<div class="loading">搜尋緊…</div>';
   try {
@@ -77,6 +119,7 @@ $('searchForm').addEventListener('submit', async (e) => {
     const j = await r.json();
     if (!r.ok) throw new Error(j.error);
     results = j.results;
+    noKtvNote = !!j.noKtv && results.length > 0;
     for (const v of results) if (v.blocked) blocked[v.videoId] = v.blocked;
     renderResults();
     checkPlayable(results);
@@ -89,6 +132,33 @@ $('searchForm').addEventListener('submit', async (e) => {
 $('q').addEventListener('input', () => {
   if (!$('q').value.trim() && searched) { searched = false; results = []; renderResults(); }
 });
+
+// ---------- 搜尋建議 ----------
+let suggestTimer;
+let suggestSeq = 0;
+function hideSuggest() { $('suggest').hidden = true; suggestSeq++; }
+$('q').addEventListener('input', () => {
+  clearTimeout(suggestTimer);
+  const q = $('q').value.trim();
+  if (!q || /^https?:/i.test(q)) return hideSuggest();
+  const seq = ++suggestSeq;
+  suggestTimer = setTimeout(async () => {
+    const { suggestions } = await fetch(`/api/suggest?q=${encodeURIComponent(q)}`).then((r) => r.json()).catch(() => ({ suggestions: [] }));
+    if (seq !== suggestSeq || document.activeElement !== $('q')) return; // 打咗新嘢或者已經搜尋咗
+    $('suggest').innerHTML = suggestions.map((s) => `<li><button type="button" data-s="${esc(s)}">🔍 ${esc(s)}</button></li>`).join('');
+    $('suggest').hidden = !suggestions.length;
+  }, 180);
+});
+// 用 pointerdown：喺輸入框失去焦點之前就揀到
+$('suggest').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('[data-s]');
+  if (!b) return;
+  e.preventDefault();
+  $('q').value = b.dataset.s;
+  hideSuggest();
+  $('searchForm').requestSubmit();
+});
+$('q').addEventListener('blur', () => setTimeout(hideSuggest, 150));
 
 // 搜尋結果出咗之後，問 server 邊幾條播唔到，標出嚟
 async function checkPlayable(list) {
@@ -129,10 +199,11 @@ function songRow(v, { extra = '', showAdd = true } = {}) {
   </div>`;
 }
 
+let noKtvNote = false;
 function renderResults() {
   if (!searched) return renderHot();
   $('results').innerHTML = results.length
-    ? results.map((v) => songRow(v)).join('')
+    ? (noKtvNote ? '<div class="section-title"><small>搵唔到 KTV 版，以下係一般結果</small></div>' : '') + results.map((v) => songRow(v)).join('')
     : '<div class="empty">搵唔到，試吓第二啲字眼<br>或者喺 YouTube app 撳「分享 → 複製連結」再貼入嚟</div>';
 }
 
@@ -251,6 +322,15 @@ socket.on('state', (s) => {
   renderHistory();
   renderResults();
   if (rankData) renderRank();
+});
+
+// ---------- 彈幕 ----------
+$('dmForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const text = $('dmText').value.trim();
+  if (!text) return;
+  const res = await send('danmaku', { text });
+  if (res.ok) { $('dmText').value = ''; toast('💬 已送出，睇電視！', null, 1500); }
 });
 
 // ---------- Emoji ----------

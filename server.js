@@ -17,6 +17,7 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(ROOT, 'data');
 const STATE_FILE = path.join(DATA_DIR, 'state.json');
 const STATS_FILE = path.join(DATA_DIR, 'stats.json');
+const DEVICES_FILE = path.join(DATA_DIR, 'devices.json');
 const CONFIG_FILE = path.join(ROOT, 'config.json');
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -38,6 +39,9 @@ const state = loadJson(STATE_FILE, { nowPlaying: null, queue: [], history: [], p
 if (typeof state.autoplay !== 'boolean') state.autoplay = true; // 冇人點歌時自動隨機播歌
 if (!['mv', 'side'].includes(state.tvMode)) state.tvMode = 'mv'; // mv：淨係播 MV + 走馬燈；side：右邊有歌單 bar
 const stats = loadJson(STATS_FILE, { songs: {}, plays: [] });
+// 記住每部手機叫咩名：byDevice 用手機自己嘅 device id；byIp 係後備（scan app 內置瀏覽器乜都唔記嘅時候）
+const devices = loadJson(DEVICES_FILE, { byDevice: {}, byIp: {} });
+const IP_NAME_TTL = 24 * 3600 * 1000;
 let position = { uid: null, time: 0, duration: 0 };
 let lastUndo = null;
 
@@ -322,7 +326,8 @@ const pickOne = (arr) => arr[Math.floor(Math.random() * arr.length)];
 async function pickFromDefaults(avoid) {
   for (let tries = 0; tries < 4; tries++) {
     const results = await searchYoutube(pickOne(DEFAULT_SONGS), true).catch(() => []);
-    const cands = results.slice(0, 4).filter((r) => !avoid.has(r.videoId) && toSeconds(r.duration) <= AUTO_MAX_SECONDS);
+    // 淨係揀標題似伴唱版嘅片（有 KTV／伴奏／卡拉OK 等字眼），避免揀中 MV 或者翻唱
+    const cands = results.slice(0, 6).filter((r) => !avoid.has(r.videoId) && toSeconds(r.duration) <= AUTO_MAX_SECONDS && KTV_WORDS.test(r.title));
     for (const c of cands) if ((await checkPlayable(c.videoId)).ok) return c;
   }
   return null;
@@ -370,6 +375,7 @@ const server = createServer(app);
 const io = new Server(server);
 
 app.use(express.static(path.join(ROOT, 'public')));
+app.use(express.json({ limit: '2kb' }));
 app.get('/tv', (_req, res) => res.sendFile(path.join(ROOT, 'public', 'tv.html')));
 
 app.get('/api/info', async (_req, res) => {
@@ -383,7 +389,11 @@ app.get('/api/search', async (req, res) => {
   try {
     const id = parseVideoId(q);
     if (id) return res.json({ results: [await lookupLink(id)] });
-    res.json({ results: await searchYoutube(q, req.query.ktv === '1') });
+    const ktv = req.query.ktv === '1';
+    let results = await searchYoutube(q, ktv);
+    // 搵唔到 KTV 版 → 改搜一般結果
+    if (!results.length && ktv) return res.json({ results: await searchYoutube(q, false), noKtv: true });
+    res.json({ results });
   } catch (e) {
     console.error('搜尋出錯：', e.message);
     res.status(502).json({ error: '搜尋失敗，請再試一次，或者直接貼 YouTube 連結' });
@@ -391,6 +401,55 @@ app.get('/api/search', async (req, res) => {
 });
 
 app.get('/api/ranking', (_req, res) => res.json(ranking()));
+
+// ---- 搜尋建議（打字時用） ----
+const suggestCache = new Map();
+app.get('/api/suggest', async (req, res) => {
+  const q = String(req.query.q || '').trim().slice(0, 100);
+  if (!q || parseVideoId(q) || /^https?:/i.test(q)) return res.json({ suggestions: [] });
+  const cached = suggestCache.get(q);
+  if (cached && Date.now() - cached.at < 10 * 60 * 1000) return res.json({ suggestions: cached.list });
+  try {
+    let list;
+    try { list = await (await getYt()).getSearchSuggestions(q); }
+    catch { list = await (await getYt(true)).getSearchSuggestions(q); }
+    list = [...new Set((list || []).map((x) => String(x).trim()).filter(Boolean))].slice(0, 8);
+    suggestCache.set(q, { at: Date.now(), list });
+    if (suggestCache.size > 500) suggestCache.delete(suggestCache.keys().next().value);
+    res.json({ suggestions: list });
+  } catch {
+    res.json({ suggestions: [] });
+  }
+});
+
+// ---- 記名 ----
+const clientIp = (req) => String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
+const cleanName = (n) => String(n || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 20);
+const validDevice = (d) => /^[a-z0-9]{8,40}$/i.test(String(d || ''));
+
+app.get('/api/me', (req, res) => {
+  const d = String(req.query.device || '');
+  const byDevice = validDevice(d) ? devices.byDevice[d] : null;
+  const byIp = devices.byIp[clientIp(req)];
+  const name = byDevice?.name || (byIp && Date.now() - byIp.at < IP_NAME_TTL ? byIp.name : '');
+  res.json({ name });
+});
+
+app.post('/api/me', (req, res) => {
+  const name = cleanName(req.body?.name);
+  const d = String(req.body?.device || '');
+  if (!name) return res.status(400).json({ ok: false });
+  const at = Date.now();
+  if (validDevice(d)) devices.byDevice[d] = { name, at };
+  devices.byIp[clientIp(req)] = { name, at };
+  // 唔好無限增長
+  for (const key of ['byDevice', 'byIp']) {
+    const entries = Object.entries(devices[key]);
+    if (entries.length > 500) devices[key] = Object.fromEntries(entries.sort((a, b) => b[1].at - a[1].at).slice(0, 400));
+  }
+  saveLater(DEVICES_FILE, devices);
+  res.json({ ok: true, name });
+});
 
 // 搜尋結果出咗之後，手機再問邊幾條播唔到（唔會拖慢搜尋）
 app.get('/api/playable', async (req, res) => {
@@ -493,6 +552,18 @@ io.on('connection', (socket) => {
     toast(state.random ? `🎲 ${by || '有人'} 開咗隨機模式` : `📋 ${by || '有人'} 熄咗隨機模式，跟返次序播`);
     broadcast();
     return { ok: true, random: state.random };
+  });
+
+  // 彈幕：手機打字 → 電視由右飛去左（每部手機每 10 秒最多 3 句，每句最多 30 個字）
+  let danmakuTimes = [];
+  on('danmaku', ({ text, by }) => {
+    const clean = Array.from(String(text || '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 30).join('');
+    if (!clean) return { ok: false, error: '打咗嘢先送啦' };
+    const now = Date.now();
+    danmakuTimes = danmakuTimes.filter((t) => now - t < 10000);
+    if (danmakuTimes.length >= 3) return { ok: false, error: '送得太快喇，等幾秒先' };
+    danmakuTimes.push(now);
+    io.emit('danmaku', { id: rid(), text: clean, by: cleanName(by) });
   });
 
   // 手機撳 emoji → 電視飄出嚟（每部手機每 2 秒最多 8 個）

@@ -1,7 +1,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 :root { --bg: #0d0b14; --card: #17131f; --line: #262036; --muted: #9a93ad; --pink: #ff4fa3; --text: #f3f1f7; }
 html { background: var(--bg); color: var(--text); font-family: -apple-system, "PingFang HK", "Microsoft JhengHei", "Noto Sans HK", system-ui, sans-serif; font-size: 16px; }
-body { min-height: 100vh; padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
+body { min-height: 100vh; padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 
 /* 正在播 */
@@ -59,7 +59,7 @@ main { padding: 12px; }
 .loading { text-align: center; color: var(--muted); padding: 30px; }
 
 /* 通知 */
-.toast { position: fixed; left: 12px; right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 20; display: flex; gap: 10px; align-items: center;
+.toast { position: fixed; left: 12px; right: 12px; bottom: calc(124px + env(safe-area-inset-bottom)); z-index: 20; display: flex; gap: 10px; align-items: center;
   background: #2a2338; border: 1px solid #3a3150; border-radius: 12px; padding: 12px 14px; font-size: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
 .toast span { flex: 1; }
 .toast button { color: var(--pink); font-weight: 800; padding: 4px 8px; }
@@ -89,9 +89,35 @@ dialog button { width: 100%; margin-top: 12px; padding: 12px; border-radius: 10p
 .mode-btn[aria-pressed="true"] .switch::after { left: 21px; }
 
 /* Emoji 列 */
-.react-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: grid; grid-template-columns: repeat(8, 1fr);
-  padding: 8px 6px calc(8px + env(safe-area-inset-bottom)); background: rgba(13,11,20,.96); backdrop-filter: blur(10px); border-top: 1px solid var(--line); }
+.bottom-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; padding: 8px 8px calc(6px + env(safe-area-inset-bottom));
+  background: rgba(13,11,20,.96); backdrop-filter: blur(10px); border-top: 1px solid var(--line); }
+.react-bar { display: grid; grid-template-columns: repeat(8, 1fr); margin-top: 4px; }
 .react-bar button { font-size: 26px; padding: 6px 0; border-radius: 10px; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
 .react-bar button:active { background: var(--card); }
 .react-bar button.pop { animation: pop .35s ease-out; }
 @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.45) translateY(-6px); } 100% { transform: scale(1); } }
+
+/* 彈幕輸入 */
+.dm-form { display: flex; gap: 6px; }
+.dm-form input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 16px; }
+.dm-form button { padding: 0 14px; border-radius: 10px; background: #2a2338; border: 1px solid #3a3150; font-weight: 700; font-size: 14px; }
+
+/* 搜尋建議 */
+.search-box { position: relative; flex: 1; min-width: 0; display: flex; }
+.search-box input { width: 100%; }
+.suggest { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30; list-style: none; overflow: hidden;
+  background: #1d1828; border: 1px solid #3a3150; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+.suggest[hidden] { display: none; }
+.suggest button { width: 100%; text-align: left; padding: 11px 14px; font-size: 15px; border-bottom: 1px solid var(--line); }
+.suggest li:last-child button { border-bottom: 0; }
+.suggest button:active { background: var(--card); }
+
+/* 名 */
+.search-opts { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 2px 4px; }
+.search-opts .ktv-toggle { margin: 0; }
+.me { font-size: 13px; color: var(--muted); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.me b { color: var(--text); }
+dialog .ghost { background: transparent; color: var(--muted); margin-top: 6px; }
+/* 搜尋建議唔好跟「搜尋」掣嘅粉紅色樣式 */
+.search .suggest button { background: transparent; color: var(--text); border-radius: 0; font-weight: 400; padding: 11px 14px; }
+.search .suggest button:active { background: var(--card); }

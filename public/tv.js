@@ -236,6 +236,34 @@ function renderSide(s) {
     : '<li class="empty">歌單係空嘅，快啲點歌！</li>';
 }
 
+// ---- 彈幕 ----
+// 畫面上半部分成幾條「行」，每句揀最快有位嘅一行，唔會疊埋一齊；避開底部歌詞位
+const DM_LANES = 7;
+const laneFreeAt = new Array(DM_LANES).fill(0);
+socket.on('danmaku', ({ text, by }) => {
+  const layer = $('danmaku');
+  if (layer.childElementCount > 40) return;
+  const el = document.createElement('div');
+  el.className = 'dm';
+  el.innerHTML = `${by ? `<span class="dm-by">${esc(by)}</span>` : ''}${esc(text)}`;
+  layer.appendChild(el);
+
+  const W = layer.clientWidth;
+  const w = el.offsetWidth;
+  const speed = W / 9;                       // 9 秒飛過成個畫面
+  const duration = (W + w) / speed;
+  const now = performance.now();
+  let lane = laneFreeAt.indexOf(Math.min(...laneFreeAt));
+  const free = laneFreeAt.findIndex((t) => t <= now);
+  if (free >= 0) lane = free;
+  laneFreeAt[lane] = Math.max(now, laneFreeAt[lane]) + ((w + 40) / speed) * 1000; // 條尾離開右邊先俾下一句入
+
+  el.style.top = `calc(var(--dm-top) + ${lane} * var(--dm-lane))`;
+  el.style.setProperty('--dm-dist', `${-(W + w)}px`);
+  el.style.animationDuration = `${duration}s`;
+  el.addEventListener('animationend', () => el.remove());
+});
+
 // ---- Emoji 飄字 ----
 socket.on('react', ({ emoji, by }) => {
   const layer = $('reactions');
