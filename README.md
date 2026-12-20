@@ -16,6 +16,8 @@
 
 ## 第一次設定（Windows 播歌電腦）
 
+> 想俾 AI agent 幫手裝：將 [WINDOWS_SETUP.md](WINDOWS_SETUP.md) 交俾佢跟住做。
+
 1. 裝 **Node.js**（LTS 版）：<https://nodejs.org>
 2. 攞 code，揀其中一個方法：
    - 有裝 Git：`git clone https://github.com/fason2/home-ktv.git`

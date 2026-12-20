@@ -52,7 +52,8 @@ if (state.nowPlaying) {
 function rid() { return crypto.randomBytes(6).toString('hex'); }
 
 function loadJson(file, fallback) {
-  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return structuredClone(fallback); }
+  // 去走 BOM：Windows PowerShell 5 嘅 Set-Content -Encoding utf8 會加 BOM
+  try { return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')); } catch { return structuredClone(fallback); }
 }
 
 const saveTimers = {};
