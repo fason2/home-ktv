@@ -1,7 +1,7 @@
 * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 :root { --bg: #0d0b14; --card: #17131f; --line: #262036; --muted: #9a93ad; --pink: #ff4fa3; --text: #f3f1f7; }
 html { background: var(--bg); color: var(--text); font-family: -apple-system, "PingFang HK", "Microsoft JhengHei", "Noto Sans HK", system-ui, sans-serif; font-size: 16px; }
-body { min-height: 100vh; padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+body { min-height: 100vh; padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 
 /* 正在播 */
@@ -59,7 +59,7 @@ main { padding: 12px; }
 .loading { text-align: center; color: var(--muted); padding: 30px; }
 
 /* 通知 */
-.toast { position: fixed; left: 12px; right: 12px; bottom: calc(14px + env(safe-area-inset-bottom)); z-index: 20; display: flex; gap: 10px; align-items: center;
+.toast { position: fixed; left: 12px; right: 12px; bottom: calc(72px + env(safe-area-inset-bottom)); z-index: 20; display: flex; gap: 10px; align-items: center;
   background: #2a2338; border: 1px solid #3a3150; border-radius: 12px; padding: 12px 14px; font-size: 14px; box-shadow: 0 8px 30px rgba(0,0,0,.5); }
 .toast span { flex: 1; }
 .toast button { color: var(--pink); font-weight: 800; padding: 4px 8px; }
@@ -71,3 +71,27 @@ dialog p { color: var(--muted); font-size: 13px; margin: 6px 0 14px; }
 dialog input { width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 16px; }
 dialog button { width: 100%; margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--pink); color: #fff; font-weight: 700; }
 .toast[hidden] { display: none; }
+
+.meta.bad { color: #ff8a8a; }
+.section-title { font-size: 15px; font-weight: 800; margin: 14px 2px 2px; }
+.section-title small { font-weight: 400; color: var(--muted); font-size: 12px; }
+
+/* 隨機播放掣 */
+.mode-btn { width: 100%; display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; text-align: left;
+  padding: 12px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); margin-bottom: 6px; }
+.mode-icon { font-size: 22px; }
+.mode-btn b { display: block; font-size: 15px; }
+.mode-btn small { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.switch { width: 44px; height: 26px; border-radius: 13px; background: #3a3150; position: relative; transition: .2s; }
+.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: .2s; }
+.mode-btn[aria-pressed="true"] { border-color: var(--pink); }
+.mode-btn[aria-pressed="true"] .switch { background: var(--pink); }
+.mode-btn[aria-pressed="true"] .switch::after { left: 21px; }
+
+/* Emoji 列 */
+.react-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; display: grid; grid-template-columns: repeat(8, 1fr);
+  padding: 8px 6px calc(8px + env(safe-area-inset-bottom)); background: rgba(13,11,20,.96); backdrop-filter: blur(10px); border-top: 1px solid var(--line); }
+.react-bar button { font-size: 26px; padding: 6px 0; border-radius: 10px; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.react-bar button:active { background: var(--card); }
+.react-bar button.pop { animation: pop .35s ease-out; }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.45) translateY(-6px); } 100% { transform: scale(1); } }

@@ -3,8 +3,10 @@ const socket = io();
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-let state = { nowPlaying: null, queue: [], history: [], playState: 'idle' };
+let state = { nowPlaying: null, queue: [], history: [], playState: 'idle', random: false };
 let results = [];
+let searched = false;      // 未搜尋／清咗搜尋 → 顯示熱門歌
+const blocked = {};        // videoId → 播唔到嘅原因
 let rankData = null;
 let rankKind = 'tonight';
 let myName = localStorage.getItem('ktvName') || '';
@@ -48,7 +50,8 @@ function send(event, payload = {}) {
 
 async function addSong(video, next) {
   const res = await send('add', { video, next });
-  if (res.ok) toast(next ? '⚡ 已插隊，下一首就到你' : res.position ? `✓ 已點歌，排第 ${res.position}` : '✓ 而家即刻播');
+  if (res.blocked) { blocked[video.videoId] = res.blocked; renderResults(); renderRank(); renderHistory(); }
+  if (res.ok) toast(next ? '⚡ 已插隊，下一首就到你' : res.random ? '✓ 已點歌（🎲 隨機模式）' : res.position ? `✓ 已點歌，排第 ${res.position}` : '✓ 而家即刻播');
 }
 
 $('btnToggle').addEventListener('click', () => send('toggle'));
@@ -67,42 +70,67 @@ $('searchForm').addEventListener('submit', async (e) => {
   const q = $('q').value.trim();
   if (!q) return;
   $('q').blur();
+  searched = true;
   $('results').innerHTML = '<div class="loading">搜尋緊…</div>';
   try {
     const r = await fetch(`/api/search?q=${encodeURIComponent(q)}&ktv=${$('ktvOnly').checked ? 1 : 0}`);
     const j = await r.json();
     if (!r.ok) throw new Error(j.error);
     results = j.results;
+    for (const v of results) if (v.blocked) blocked[v.videoId] = v.blocked;
     renderResults();
+    checkPlayable(results);
   } catch (err) {
     $('results').innerHTML = `<div class="empty">${esc(err.message || '搜尋失敗')}</div>`;
   }
 });
 
+// 清空搜尋框 → 返去熱門歌
+$('q').addEventListener('input', () => {
+  if (!$('q').value.trim() && searched) { searched = false; results = []; renderResults(); }
+});
+
+// 搜尋結果出咗之後，問 server 邊幾條播唔到，標出嚟
+async function checkPlayable(list) {
+  const ids = list.map((v) => v.videoId).filter((id) => !(id in blocked));
+  if (!ids.length) return;
+  try {
+    const map = await fetch(`/api/playable?ids=${ids.join(',')}`).then((r) => r.json());
+    let changed = false;
+    for (const [id, reason] of Object.entries(map)) if (reason) { blocked[id] = reason; changed = true; }
+    if (changed) renderResults();
+  } catch {}
+}
+
 function inQueue(videoId) {
   if (state.nowPlaying?.videoId === videoId) return '播緊';
   const i = state.queue.findIndex((q) => q.videoId === videoId);
-  return i >= 0 ? `已點（第 ${i + 1}）` : null;
+  return i >= 0 ? (state.random ? '已點' : `已點（第 ${i + 1}）`) : null;
 }
 
 function songRow(v, { extra = '', showAdd = true } = {}) {
   const status = inQueue(v.videoId);
+  const bad = blocked[v.videoId];
   const btns = !showAdd
     ? ''
     : status
       ? `<button class="done" disabled>${status}</button>`
+      : bad
+      ? `<button class="done" disabled>⚠ 播唔到</button>`
       : `<button class="main" data-add="${v.videoId}">點歌</button><button data-next="${v.videoId}">⚡ 插隊</button>`;
   return `<div class="item">
     <div class="thumb"><img loading="lazy" src="${esc(v.thumb)}" alt="">${v.duration ? `<span>${esc(v.duration)}</span>` : ''}</div>
     <div>
       <div class="title">${esc(v.title)}</div>
       <div class="meta">${extra || esc(v.channel)}</div>
+      ${bad && !status ? `<div class="meta bad">⚠ ${esc(bad)}</div>` : ''}
       <div class="acts">${btns}</div>
     </div>
   </div>`;
 }
 
 function renderResults() {
+  if (!searched) return renderHot();
   $('results').innerHTML = results.length
     ? results.map((v) => songRow(v)).join('')
     : '<div class="empty">搵唔到，試吓第二啲字眼<br>或者喺 YouTube app 撳「分享 → 複製連結」再貼入嚟</div>';
@@ -118,26 +146,47 @@ document.addEventListener('click', (e) => {
   if (v) { b.disabled = true; addSong(v, !!b.dataset.next); }
 });
 
+// 搜尋頁未打字時：熱門歌
+function renderHot() {
+  const list = (rankData?.allTime || []).slice(0, 20);
+  $('results').innerHTML = list.length
+    ? `<div class="section-title">🔥 熱門歌 <small>（最多人唱，一撳就點）</small></div>` +
+      list.map((s, i) => songRow(s, { extra: `${i < 3 ? ['🥇', '🥈', '🥉'][i] : `#${i + 1}`} · 唱咗 ${s.count} 次` })).join('')
+    : rankData
+      ? '<div class="empty">打歌名或者歌手搜尋 🎶<br>唱多幾首，呢度就會出熱門歌</div>'
+      : '';
+}
+
 // ---------- 歌單 ----------
 function renderQueue() {
   const q = state.queue;
+  const rnd = state.random;
   $('qCount').textContent = q.length || '';
+  $('btnRandom').setAttribute('aria-pressed', String(rnd));
+  $('randomHint').textContent = rnd ? '開：隨機揀下一首（插隊嘅歌照樣最先播）' : '關：跟歌單次序播';
   $('queue').innerHTML = q.length
-    ? q.map((s, i) => `<div class="item compact">
-        <div class="num">${i + 1}</div>
+    ? q.map((s, i) => {
+        // 隨機模式：插隊嘅歌標 ⚡，其他標 🎲，唔使上下移
+        const mark = !rnd ? i + 1 : s.priority ? '⚡' : '🎲';
+        const canMove = !rnd || s.priority;
+        return `<div class="item compact">
+        <div class="num">${mark}</div>
         <div>
           <div class="title">${esc(s.title)}</div>
           <div class="meta">🎤 ${esc(s.by)}${s.duration ? ` · ${esc(s.duration)}` : ''}</div>
           <div class="acts">
-            ${i > 0 ? `<button data-move="top" data-uid="${s.uid}">⚡ 插隊</button>` : ''}
-            <button data-move="up" data-uid="${s.uid}" ${i === 0 ? 'disabled' : ''}>↑</button>
-            <button data-move="down" data-uid="${s.uid}" ${i === q.length - 1 ? 'disabled' : ''}>↓</button>
+            ${i > 0 && !(rnd && s.priority) ? `<button data-move="top" data-uid="${s.uid}">⚡ 插隊</button>` : ''}
+            ${canMove ? `<button data-move="up" data-uid="${s.uid}" ${i === 0 ? 'disabled' : ''}>↑</button>
+            <button data-move="down" data-uid="${s.uid}" ${i === q.length - 1 ? 'disabled' : ''}>↓</button>` : ''}
             <button class="warn" data-remove="${s.uid}">✕ 刪除</button>
           </div>
         </div>
-      </div>`).join('')
+      </div>`;
+      }).join('')
     : '<div class="empty">歌單係空嘅<br>去「搜尋」點歌啦 🎶</div>';
 }
+
+$('btnRandom').addEventListener('click', () => send('random'));
 
 $('queue').addEventListener('click', (e) => {
   const b = e.target.closest('button');
@@ -151,6 +200,7 @@ async function loadRank() {
   if (!rankData) $('rank').innerHTML = '<div class="loading">載入緊…</div>';
   rankData = await fetch('/api/ranking').then((r) => r.json()).catch(() => ({ tonight: [], allTime: [] }));
   renderRank();
+  if (!searched) renderHot();
 }
 function renderRank() {
   if (!rankData) return;
@@ -159,7 +209,8 @@ function renderRank() {
     ? list.map((s, i) => songRow(s, { extra: `${i < 3 ? ['🥇', '🥈', '🥉'][i] : `#${i + 1}`} · 唱咗 ${s.count} 次` })).join('')
     : `<div class="empty">${rankKind === 'tonight' ? '今晚仲未有人唱完歌' : '未有紀錄'}<br>（每首唱過 30 秒先計）</div>`;
 }
-socket.on('statsChanged', () => { if ($('tab-rank').classList.contains('active')) loadRank(); else rankData = null; });
+socket.on('statsChanged', loadRank);
+loadRank(); // 一開就載入，搜尋頁要用嚟顯示熱門歌
 
 // ---------- 已唱 ----------
 function renderHistory() {
@@ -191,8 +242,19 @@ socket.on('state', (s) => {
   renderNow();
   renderQueue();
   renderHistory();
-  if (results.length) renderResults();
+  renderResults();
   if (rankData) renderRank();
+});
+
+// ---------- Emoji ----------
+$('reactBar').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  socket.emit('react', { emoji: b.textContent, by: myName });
+  b.classList.remove('pop');
+  void b.offsetWidth; // 重新觸發動畫
+  b.classList.add('pop');
+  navigator.vibrate?.(12);
 });
 
 // ---------- 通知 + 復原 ----------

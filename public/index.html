@@ -41,6 +41,11 @@
     </section>
 
     <section id="tab-queue" class="tab">
+      <button id="btnRandom" class="mode-btn" aria-pressed="false">
+        <span class="mode-icon">🎲</span>
+        <span><b>隨機播放</b><small id="randomHint">關：跟歌單次序播</small></span>
+        <span class="switch"></span>
+      </button>
       <div id="queue" class="list"></div>
     </section>
 
@@ -56,6 +61,12 @@
       <div id="history" class="list"></div>
     </section>
   </main>
+
+  <!-- 撳 emoji，電視會飄出嚟 -->
+  <footer id="reactBar" class="react-bar">
+    <button>👏</button><button>🔥</button><button>❤️</button><button>😂</button>
+    <button>🎉</button><button>💯</button><button>🍻</button><button>😭</button>
+  </footer>
 
   <div id="toast" class="toast" hidden>
     <span id="toastMsg"></span>

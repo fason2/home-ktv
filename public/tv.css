@@ -60,3 +60,20 @@ body { font-family: "PingFang HK", "Microsoft JhengHei", "Noto Sans HK", system-
 @keyframes pop { 0% { opacity: 0; transform: translateY(-10px); } 6%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; } }
 .next li.empty { display: block; }
 .next li.empty::before { content: none; }
+
+.mode-tag { font-style: normal; margin-left: .4em; padding: .1em .5em; border-radius: 999px; background: #ff4fa3; color: #fff; letter-spacing: 0; text-transform: none; }
+.mode-tag[hidden] { display: none; }
+.next li.rand::before { content: '🎲'; font-size: .8em; }
+.next li.pri::before { content: '⚡'; }
+
+.reactions { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+.react { position: absolute; bottom: -12vh; display: flex; flex-direction: column; align-items: center;
+  animation: floatUp 4s ease-out forwards; will-change: transform, opacity; }
+.react .e { font-size: calc(clamp(40px, 4.5vw, 96px) * var(--size, 1)); line-height: 1; filter: drop-shadow(0 4px 10px rgba(0,0,0,.5)); }
+.react .n { margin-top: .2em; font-size: clamp(11px, .9vw, 18px); background: rgba(0,0,0,.55); padding: .1em .6em; border-radius: 999px; white-space: nowrap; }
+@keyframes floatUp {
+  0%   { transform: translate(0, 0) scale(.4); opacity: 0; }
+  12%  { transform: translate(calc(var(--drift) * .2), -14vh) scale(1.1); opacity: 1; }
+  70%  { opacity: 1; }
+  100% { transform: translate(var(--drift), -88vh) scale(1); opacity: 0; }
+}

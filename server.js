@@ -34,7 +34,7 @@ const HISTORY_MAX = 50;
 
 // ---------- 狀態 ----------
 // playState: idle（冇歌）| playing | paused（暫停）| stopped（停唱，等人撳繼續）
-const state = loadJson(STATE_FILE, { nowPlaying: null, queue: [], history: [], playState: 'idle' });
+const state = loadJson(STATE_FILE, { nowPlaying: null, queue: [], history: [], playState: 'idle', random: false });
 const stats = loadJson(STATS_FILE, { songs: {}, plays: [] });
 let position = { uid: null, time: 0, duration: 0 };
 let lastUndo = null;
@@ -95,6 +95,7 @@ function publicState() {
     queue: state.queue,
     history: state.history.slice(0, 30),
     playState: state.playState,
+    random: !!state.random,
     position,
   };
 }
@@ -134,9 +135,20 @@ function finishCurrent() {
   state.nowPlaying = null;
 }
 
+// 下一首：普通模式攞第一首；隨機模式先播插隊嘅歌，冇就喺歌單隨機揀
+function takeNext() {
+  if (!state.queue.length) return null;
+  let i = 0;
+  if (state.random) {
+    const p = state.queue.findIndex((q) => q.priority);
+    i = p >= 0 ? p : Math.floor(Math.random() * state.queue.length);
+  }
+  return state.queue.splice(i, 1)[0];
+}
+
 function advance() {
   finishCurrent();
-  const next = state.queue.shift();
+  const next = takeNext();
   if (next) startSong(next);
   else { state.playState = 'idle'; position = { uid: null, time: 0, duration: 0 }; }
 }
@@ -219,17 +231,63 @@ async function searchYoutube(q, ktv) {
   return results;
 }
 
-async function lookupLink(videoId) {
-  const base = { videoId, title: videoId, channel: '', duration: '', thumb: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` };
-  try {
-    const r = await fetch(`https://www.youtube.com/oembed?format=json&url=https://www.youtube.com/watch?v=${videoId}`);
-    if (r.ok) {
-      const j = await r.json();
-      return { ...base, title: j.title, channel: j.author_name };
+// ---------- 檢查片可唔可以喺嵌入播放器播 ----------
+// 用 YouTube 網頁版嘅播放資料：status 唔係 OK（有年齡限制、私人、已刪除）或者 embeddable=false 都播唔到。
+// 檢查唔到（網絡問題、YouTube 改版）就當播得，電視頁出錯時仍然會自動跳歌。
+let ytPlayer = null;
+async function getYtPlayer(fresh = false) {
+  if (!ytPlayer || fresh) ytPlayer = Innertube.create({ lang: 'zh-HK', location: 'HK' }).catch((e) => { ytPlayer = null; throw e; });
+  return ytPlayer;
+}
+
+const playableCache = new Map();
+const PLAYABLE_TTL = 6 * 3600 * 1000;
+
+function blockReason(p) {
+  if (p?.status === 'LOGIN_REQUIRED') return '有年齡限制，嵌入播唔到';
+  if (p?.status && p.status !== 'OK') return '片已刪除或者唔公開';
+  if (p?.embeddable === false) return '上載者唔俾喺其他地方播';
+  return null;
+}
+
+async function checkPlayable(videoId) {
+  const cached = playableCache.get(videoId);
+  if (cached && Date.now() - cached.at < PLAYABLE_TTL) return cached;
+  let result = { videoId, ok: true, unknown: true };
+  for (const fresh of [false, true]) {
+    try {
+      const info = await (await getYtPlayer(fresh)).getBasicInfo(videoId, { client: 'WEB' });
+      const reason = blockReason(info.playability_status);
+      result = {
+        videoId,
+        ok: !reason,
+        reason,
+        title: info.basic_info?.title,
+        channel: info.basic_info?.author,
+        seconds: info.basic_info?.duration,
+      };
+      break;
+    } catch (e) {
+      if (/unavailable|not available/i.test(e.message)) { result = { videoId, ok: false, reason: '片已刪除或者唔公開' }; break; }
     }
-    if (r.status === 401 || r.status === 403) return { ...base, title: '（呢條片唔俾嵌入播放，可能播唔到）', blocked: true };
-  } catch {}
-  return base;
+  }
+  result.at = Date.now();
+  if (!result.unknown) playableCache.set(videoId, result);
+  return result;
+}
+
+const fmtDuration = (s) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
+
+async function lookupLink(videoId) {
+  const c = await checkPlayable(videoId);
+  return {
+    videoId,
+    title: c.title || videoId,
+    channel: c.channel || '',
+    duration: fmtDuration(c.seconds),
+    thumb: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+    blocked: c.ok ? undefined : c.reason,
+  };
 }
 
 // ---------- HTTP ----------
@@ -260,14 +318,21 @@ app.get('/api/search', async (req, res) => {
 
 app.get('/api/ranking', (_req, res) => res.json(ranking()));
 
+// 搜尋結果出咗之後，手機再問邊幾條播唔到（唔會拖慢搜尋）
+app.get('/api/playable', async (req, res) => {
+  const ids = String(req.query.ids || '').split(',').filter((id) => /^[\w-]{11}$/.test(id)).slice(0, 30);
+  const checks = await Promise.all(ids.map(checkPlayable));
+  res.json(Object.fromEntries(checks.map((c) => [c.videoId, c.ok ? null : c.reason])));
+});
+
 // ---------- Socket（手機同電視嘅指令） ----------
 io.on('connection', (socket) => {
   socket.emit('state', publicState());
 
   const on = (event, handler) =>
-    socket.on(event, (payload, cb) => {
+    socket.on(event, async (payload, cb) => {
       try {
-        const result = handler(payload || {}) || { ok: true };
+        const result = (await handler(payload || {})) || { ok: true };
         if (typeof cb === 'function') cb(result);
       } catch (e) {
         console.error(event, e);
@@ -276,11 +341,18 @@ io.on('connection', (socket) => {
     });
 
   // 點歌 / 插隊
-  on('add', ({ video, by, next }) => {
+  on('add', async ({ video, by, next }) => {
     const item = cleanItem(video, by);
     if (!item) return { ok: false, error: '唔係有效嘅 YouTube 片' };
-    if (state.nowPlaying?.videoId === item.videoId) return { ok: false, error: '呢首而家播緊' };
-    if (state.queue.some((q) => q.videoId === item.videoId)) return { ok: false, error: '已經有人點咗呢首' };
+    const dup = () =>
+      state.nowPlaying?.videoId === item.videoId ? '呢首而家播緊'
+      : state.queue.some((q) => q.videoId === item.videoId) ? '已經有人點咗呢首' : null;
+    if (dup()) return { ok: false, error: dup() };
+
+    const check = await checkPlayable(item.videoId);
+    if (!check.ok) return { ok: false, error: `播唔到（${check.reason}），揀第二個版本啦`, blocked: check.reason };
+    if (dup()) return { ok: false, error: dup() }; // 檢查期間有人點咗
+    if (next) item.priority = true;
 
     if (!state.nowPlaying && state.playState === 'idle') {
       startSong(item);
@@ -293,7 +365,7 @@ io.on('connection', (socket) => {
       toast(`＋ ${item.by} 點咗〈${short(item.title)}〉`);
     }
     broadcast();
-    return { ok: true, position: state.queue.indexOf(item) + 1 };
+    return { ok: true, position: state.queue.indexOf(item) + 1, random: !!state.random && !next };
   });
 
   on('remove', ({ uid, by }) => {
@@ -310,6 +382,7 @@ io.on('connection', (socket) => {
     const i = state.queue.findIndex((q) => q.uid === uid);
     if (i < 0) return { ok: false, error: '首歌已經唔喺歌單' };
     const [item] = state.queue.splice(i, 1);
+    if (to === 'top') item.priority = true;
     const j = to === 'top' ? 0 : to === 'up' ? Math.max(0, i - 1) : to === 'down' ? Math.min(state.queue.length, i + 1) : i;
     state.queue.splice(j, 0, item);
     broadcast();
@@ -322,6 +395,25 @@ io.on('connection', (socket) => {
     advance();
     toast(`⏭ ${by || '有人'} 切咗〈${short(title)}〉`, { undo: true });
     broadcast();
+  });
+
+  on('random', ({ by }) => {
+    state.random = !state.random;
+    toast(state.random ? `🎲 ${by || '有人'} 開咗隨機模式` : `📋 ${by || '有人'} 熄咗隨機模式，跟返次序播`);
+    broadcast();
+    return { ok: true, random: state.random };
+  });
+
+  // 手機撳 emoji → 電視飄出嚟（每部手機每 2 秒最多 8 個）
+  const REACTIONS = new Set(['👏', '🔥', '❤️', '😂', '🎉', '💯', '🍻', '😭']);
+  let reactTimes = [];
+  socket.on('react', ({ emoji, by } = {}) => {
+    if (!REACTIONS.has(emoji)) return;
+    const now = Date.now();
+    reactTimes = reactTimes.filter((t) => now - t < 2000);
+    if (reactTimes.length >= 8) return;
+    reactTimes.push(now);
+    io.emit('react', { emoji, by: String(by || '').slice(0, 20) });
   });
 
   on('stop', ({ by }) => {

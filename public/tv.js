@@ -130,10 +130,28 @@ function renderSide(s) {
   if (!np) $('bar').style.width = '0';
 
   $('count').textContent = s.queue.length ? `(${s.queue.length})` : '';
+  $('modeTag').hidden = !s.random;
+  // 隨機模式：插隊嘅歌標 ⚡（一定先播），其他標 🎲
+  const cls = (q) => (!s.random ? '' : q.priority ? 'pri' : 'rand');
   $('queue').innerHTML = s.queue.length
-    ? s.queue.slice(0, 12).map((q) => `<li><span class="t">${esc(q.title)}</span><span class="b">${esc(q.by)}</span></li>`).join('')
+    ? s.queue.slice(0, 12).map((q) => `<li class="${cls(q)}"><span class="t">${esc(q.title)}</span><span class="b">${esc(q.by)}</span></li>`).join('')
     : '<li class="empty">歌單係空嘅，快啲點歌！</li>';
 }
+
+// ---- Emoji 飄字 ----
+socket.on('react', ({ emoji, by }) => {
+  const layer = $('reactions');
+  if (layer.childElementCount > 60) return;
+  const el = document.createElement('div');
+  el.className = 'react';
+  el.style.left = `${4 + Math.random() * 84}%`;
+  el.style.setProperty('--drift', `${(Math.random() - 0.5) * 16}vw`);
+  el.style.setProperty('--size', `${0.85 + Math.random() * 0.6}`);
+  el.style.animationDuration = `${3.2 + Math.random() * 1.6}s`;
+  el.innerHTML = `<span class="e">${esc(emoji)}</span>${by ? `<span class="n">${esc(by)}</span>` : ''}`;
+  el.addEventListener('animationend', () => el.remove());
+  layer.appendChild(el);
+});
 
 function showBanner(np) {
   const el = $('banner');
