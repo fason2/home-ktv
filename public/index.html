@@ -17,30 +17,31 @@
       <div class="np-bar"><div id="npBar"></div></div>
     </div>
     <div class="controls">
-      <button id="btnToggle" class="ctl" aria-label="暫停／繼續">▶</button>
-      <button id="btnSkip" class="ctl" aria-label="切歌">⏭</button>
-      <button id="btnStop" class="ctl" aria-label="停唱">⏹</button>
+      <button id="btnToggle" class="ctl" aria-label="暫停／繼續" data-i18n-aria="toggleAria">▶</button>
+      <button id="btnSkip" class="ctl" aria-label="切歌" data-i18n-aria="skipAria">⏭</button>
+      <button id="btnStop" class="ctl" aria-label="停唱" data-i18n-aria="stopAria">⏹</button>
     </div>
   </header>
 
   <nav class="tabs">
-    <button data-tab="search" class="active">🔍 搜尋</button>
-    <button data-tab="queue">📋 歌單 <b id="qCount"></b></button>
-    <button data-tab="rank">🏆 排行</button>
-    <button data-tab="history">🕘 已唱</button>
+    <button data-tab="search" class="active">🔍 <span data-i18n="tabSearch">搜尋</span></button>
+    <button data-tab="queue">📋 <span data-i18n="tabQueue">歌單</span> <b id="qCount"></b></button>
+    <button data-tab="rank">🏆 <span data-i18n="tabRank">排行</span></button>
+    <button data-tab="history">🕘 <span data-i18n="tabHistory">已唱</span></button>
   </nav>
 
   <main>
     <section id="tab-search" class="tab active">
       <form id="searchForm" class="search">
         <div class="search-box">
-          <input id="q" type="search" placeholder="歌名／歌手，或者貼 YouTube 連結" autocomplete="off" enterkeyhint="search">
+          <input id="q" type="search" placeholder="歌名／歌手，或者貼 YouTube 連結" data-i18n-ph="searchPh" autocomplete="off" enterkeyhint="search">
           <ul id="suggest" class="suggest" hidden></ul>
         </div>
-        <button type="submit">搜尋</button>
+        <button type="submit" data-i18n="searchBtn">搜尋</button>
       </form>
       <div class="search-opts">
-        <label class="ktv-toggle"><input id="ktvOnly" type="checkbox" checked> 自動加「KTV」搵伴唱版</label>
+        <label class="ktv-toggle"><input id="ktvOnly" type="checkbox" checked> <span data-i18n="ktvOnly">自動加「KTV」搵伴唱版</span></label>
+        <button class="lang-btn" type="button" data-i18n="langSwitch" data-i18n-aria="langSwitchAria">EN</button>
         <button id="btnRename" class="me" type="button">🎤 <b id="meName">—</b> ✎</button>
       </div>
       <div id="results" class="list"></div>
@@ -50,17 +51,17 @@
     <section id="tab-queue" class="tab">
       <button id="btnRandom" class="mode-btn" aria-pressed="false">
         <span class="mode-icon">🎲</span>
-        <span><b>隨機播放</b><small id="randomHint">關：跟歌單次序播</small></span>
+        <span><b data-i18n="random">隨機播放</b><small id="randomHint">關：跟歌單次序播</small></span>
         <span class="switch"></span>
       </button>
       <button id="btnAutoplay" class="mode-btn" aria-pressed="true">
         <span class="mode-icon">📻</span>
-        <span><b>自動播歌</b><small id="autoplayHint">開：冇人點歌時隨機播，有人點歌即刻讓位</small></span>
+        <span><b data-i18n="autoplay">自動播歌</b><small id="autoplayHint">開：冇人點歌時隨機播，有人點歌即刻讓位</small></span>
         <span class="switch"></span>
       </button>
       <button id="btnTvMode" class="mode-btn" aria-pressed="true">
         <span class="mode-icon">📺</span>
-        <span><b>電視 MV 模式</b><small id="tvModeHint">開：全畫面 MV，頂部走馬燈顯示下一首</small></span>
+        <span><b data-i18n="tvMode">電視 MV 模式</b><small id="tvModeHint">開：全畫面 MV，頂部走馬燈顯示下一首</small></span>
         <span class="switch"></span>
       </button>
       <div id="queue" class="list"></div>
@@ -68,8 +69,8 @@
 
     <section id="tab-rank" class="tab">
       <div class="seg">
-        <button data-rank="tonight" class="active">今晚</button>
-        <button data-rank="allTime">歷來</button>
+        <button data-rank="tonight" class="active" data-i18n="tonight">今晚</button>
+        <button data-rank="allTime" data-i18n="allTime">歷來</button>
       </div>
       <div id="rank" class="list"></div>
     </section>
@@ -83,13 +84,13 @@
   <footer class="bottom-bar">
     <!-- 音效板：撳 🥁 打開 -->
     <div id="sfxPanel" class="sfx-panel" hidden>
-      <div class="sfx-head"><span>🥁 音效板 <small>電視即刻播</small></span><button id="sfxClose" type="button" aria-label="收埋">✕</button></div>
+      <div class="sfx-head"><span>🥁 <span data-i18n="sfxTitle">音效板</span> <small data-i18n="sfxSub">電視即刻播</small></span><button id="sfxClose" type="button" aria-label="收埋" data-i18n-aria="close">✕</button></div>
       <div id="sfxGrid" class="sfx-grid"></div>
     </div>
     <form id="dmForm" class="dm-form">
-      <button id="btnSfx" class="sfx-toggle" type="button" aria-label="音效板" aria-expanded="false">🥁</button>
-      <input id="dmText" maxlength="30" placeholder="💬 打彈幕，電視即刻飛出嚟" autocomplete="off" enterkeyhint="send">
-      <button type="submit">送出</button>
+      <button id="btnSfx" class="sfx-toggle" type="button" aria-label="音效板" data-i18n-aria="sfxTitle" aria-expanded="false">🥁</button>
+      <input id="dmText" maxlength="30" placeholder="💬 打彈幕，電視即刻飛出嚟" data-i18n-ph="dmPh" autocomplete="off" enterkeyhint="send">
+      <button type="submit" data-i18n="dmSend">送出</button>
     </form>
     <div id="reactBar" class="react-bar">
       <button>👏</button><button>🔥</button><button>❤️</button><button>😂</button>
@@ -99,21 +100,23 @@
 
   <div id="toast" class="toast" hidden>
     <span id="toastMsg"></span>
-    <button id="toastUndo" hidden>復原</button>
+    <button id="toastUndo" data-i18n="undo" hidden>復原</button>
   </div>
 
   <!-- 第一次入嚟打名 -->
   <dialog id="nameDlg">
     <form id="nameForm">
+      <button class="lang-btn" type="button" data-i18n="langSwitch" data-i18n-aria="langSwitchAria">EN</button>
       <h2 id="nameTitle">🎤 你叫咩名？</h2>
-      <p>點歌同彈幕會顯示呢個名。部手機會記住，下次唔使再打</p>
-      <input id="nameInput" maxlength="20" placeholder="例如：阿明" required autocomplete="nickname">
+      <p data-i18n="nameHint">點歌同彈幕會顯示呢個名。部手機會記住，下次唔使再打</p>
+      <input id="nameInput" maxlength="20" placeholder="例如：阿明" data-i18n-ph="namePh" required autocomplete="nickname">
       <button id="nameSave">開始點歌</button>
-      <button id="nameCancel" type="button" class="ghost" hidden>取消</button>
+      <button id="nameCancel" type="button" class="ghost" data-i18n="cancel" hidden>取消</button>
     </form>
   </dialog>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/i18n.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

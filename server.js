@@ -116,8 +116,12 @@ function broadcast() {
   maybeAutoplay();
 }
 
-function toast(msg, { undo = false } = {}) {
-  io.emit('toast', { msg, undoId: undo && lastUndo ? lastUndo.id : null, ms: UNDO_MS });
+// 訊息同時帶中英兩個版本，手機按自己揀嘅語言顯示；電視用中文
+const fail = (error, errorEn, extra = {}) => ({ ok: false, error, errorEn, ...extra });
+const who = (by) => by || 'Someone';
+
+function toast(msg, en, { undo = false } = {}) {
+  io.emit('toast', { msg, en, undoId: undo && lastUndo ? lastUndo.id : null, ms: UNDO_MS });
 }
 
 function snapshot(label) {
@@ -292,6 +296,13 @@ async function getYtPlayer(fresh = false) {
 const playableCache = new Map();
 const PLAYABLE_TTL = 6 * 3600 * 1000;
 
+// 播唔到嘅原因（中 → 英），手機都有同一份（public/i18n.js）
+const REASON_EN = {
+  '有年齡限制，嵌入播唔到': 'age-restricted, can’t be embedded',
+  '片已刪除或者唔公開': 'deleted or private',
+  '上載者唔俾喺其他地方播': 'uploader doesn’t allow embedding',
+};
+
 function blockReason(p) {
   if (p?.status === 'LOGIN_REQUIRED') return '有年齡限制，嵌入播唔到';
   if (p?.status && p.status !== 'OK') return '片已刪除或者唔公開';
@@ -435,7 +446,7 @@ app.get('/api/search', async (req, res) => {
     res.json(first);
   } catch (e) {
     console.error('搜尋出錯：', e.message);
-    res.status(502).json({ error: '搜尋失敗，請再試一次，或者直接貼 YouTube 連結' });
+    res.status(502).json({ error: '搜尋失敗，請再試一次，或者直接貼 YouTube 連結', errorEn: 'Search failed. Try again, or paste a YouTube link' });
   }
 });
 
@@ -444,18 +455,18 @@ app.get('/api/ranking', (_req, res) => res.json(ranking()));
 // ---- 音效板 ----
 // synth：電視頁用 Web Audio 即場合成；tts：用電腦嘅語音讀出嚟；file：sounds/ 資料夾入面自己放嘅聲
 const BUILTIN_SFX = [
-  { id: 'applause', kind: 'synth', emoji: '👏', label: '掌聲', dur: 3 },
-  { id: 'drumroll', kind: 'synth', emoji: '🥁', label: '鼓聲', dur: 3.2, loud: true },
-  { id: 'rimshot', kind: 'synth', emoji: '🤣', label: '嘭嚓', dur: 1.4 },
-  { id: 'airhorn', kind: 'synth', emoji: '📯', label: '氣笛', dur: 1.6, loud: true },
-  { id: 'ding', kind: 'synth', emoji: '🔔', label: '叮', dur: 1.5 },
-  { id: 'wrong', kind: 'synth', emoji: '❌', label: '錯', dur: 1 },
-  { id: 'sad', kind: 'synth', emoji: '😢', label: '失望', dur: 2.4 },
+  { id: 'applause', kind: 'synth', emoji: '👏', label: '掌聲', en: 'Applause', dur: 3 },
+  { id: 'drumroll', kind: 'synth', emoji: '🥁', label: '鼓聲', en: 'Drum roll', dur: 3.2, loud: true },
+  { id: 'rimshot', kind: 'synth', emoji: '🤣', label: '嘭嚓', en: 'Ba-dum-tss', dur: 1.4 },
+  { id: 'airhorn', kind: 'synth', emoji: '📯', label: '氣笛', en: 'Air horn', dur: 1.6, loud: true },
+  { id: 'ding', kind: 'synth', emoji: '🔔', label: '叮', en: 'Ding', dur: 1.5 },
+  { id: 'wrong', kind: 'synth', emoji: '❌', label: '錯', en: 'Wrong', dur: 1 },
+  { id: 'sad', kind: 'synth', emoji: '😢', label: '失望', en: 'Sad', dur: 2.4 },
   { id: 'tada', kind: 'synth', emoji: '🎺', label: 'Ta-da', dur: 1.6 },
-  { id: 'encore', kind: 'tts', emoji: '🙌', label: '安哥！', text: '安哥！安哥！', dur: 2 },
-  { id: 'good', kind: 'tts', emoji: '👍', label: '好嘢！', text: '好嘢！', dur: 1.2 },
-  { id: 'haha', kind: 'tts', emoji: '😆', label: '哈哈哈', text: '哈哈哈哈哈', dur: 1.8 },
-  { id: 'more', kind: 'tts', emoji: '🎤', label: '再嚟一首！', text: '再嚟一首！', dur: 1.6 },
+  { id: 'encore', kind: 'tts', emoji: '🙌', label: '安哥！', en: 'Encore!', text: '安哥！安哥！', dur: 2 },
+  { id: 'good', kind: 'tts', emoji: '👍', label: '好嘢！', en: 'Nice!', text: '好嘢！', dur: 1.2 },
+  { id: 'haha', kind: 'tts', emoji: '😆', label: '哈哈哈', en: 'Hahaha', text: '哈哈哈哈哈', dur: 1.8 },
+  { id: 'more', kind: 'tts', emoji: '🎤', label: '再嚟一首！', en: 'One more!', text: '再嚟一首！', dur: 1.6 },
 ];
 const SOUNDS_DIR = path.join(ROOT, 'sounds');
 const SOUND_EXT = /\.(mp3|m4a|aac|wav|ogg|oga|webm)$/i;
@@ -492,15 +503,15 @@ app.use('/sounds', express.static(SOUNDS_DIR));
 
 // ---- 歌手瀏覽：唔知唱咩就揀歌手。可以喺 config.json 用 "artists" 換走 ----
 const DEFAULT_ARTISTS = [
-  { group: '🔥 廣東歌', names: ['陳奕迅', '張學友', '劉德華', '黎明', '郭富城', '容祖兒', '楊千嬅', '鄭秀文', '古巨基', '李克勤', '張敬軒', '謝安琪', '衛蘭', '側田', '周柏豪', '吳雨霏', '薛凱琪', '陳慧琳', '林峯', '方大同'] },
-  { group: '✨ 新一代', names: ['MC張天賦', '姜濤', '盧瀚霆', '林家謙', '炎明熹', 'Gareth.T', '陳卓賢', 'Serrini', '馮允謙', '洪嘉豪', '吳林峰', '陳蕾'] },
-  { group: '🎸 樂隊組合', names: ['Beyond', 'MIRROR', 'Twins', 'Dear Jane', 'RubberBand', 'Supper Moment', 'ERROR', '達明一派', '太極', 'C AllStar'] },
-  { group: '🎤 國語歌', names: ['周杰倫', '林俊傑', '五月天', '鄧紫棋', '蔡依林', '孫燕姿', '王力宏', '張惠妹', '梁靜茹', '田馥甄', '李榮浩', '薛之謙', '周興哲', '毛不易'] },
-  { group: '📼 經典金曲', names: ['張國榮', '梅艷芳', '王菲', '譚詠麟', '許冠傑', '林子祥', '葉蒨文', '陳百強', '徐小鳳', '羅文', '甄妮', '關正傑', '王傑', '劉美君'] },
+  { group: '🔥 廣東歌', groupEn: '🔥 Cantopop', names: ['陳奕迅', '張學友', '劉德華', '黎明', '郭富城', '容祖兒', '楊千嬅', '鄭秀文', '古巨基', '李克勤', '張敬軒', '謝安琪', '衛蘭', '側田', '周柏豪', '吳雨霏', '薛凱琪', '陳慧琳', '林峯', '方大同'] },
+  { group: '✨ 新一代', groupEn: '✨ New generation', names: ['MC張天賦', '姜濤', '盧瀚霆', '林家謙', '炎明熹', 'Gareth.T', '陳卓賢', 'Serrini', '馮允謙', '洪嘉豪', '吳林峰', '陳蕾'] },
+  { group: '🎸 樂隊組合', groupEn: '🎸 Bands & groups', names: ['Beyond', 'MIRROR', 'Twins', 'Dear Jane', 'RubberBand', 'Supper Moment', 'ERROR', '達明一派', '太極', 'C AllStar'] },
+  { group: '🎤 國語歌', groupEn: '🎤 Mandopop', names: ['周杰倫', '林俊傑', '五月天', '鄧紫棋', '蔡依林', '孫燕姿', '王力宏', '張惠妹', '梁靜茹', '田馥甄', '李榮浩', '薛之謙', '周興哲', '毛不易'] },
+  { group: '📼 經典金曲', groupEn: '📼 Classics', names: ['張國榮', '梅艷芳', '王菲', '譚詠麟', '許冠傑', '林子祥', '葉蒨文', '陳百強', '徐小鳳', '羅文', '甄妮', '關正傑', '王傑', '劉美君'] },
 ];
 const ARTISTS = Array.isArray(config.artists) && config.artists.length ? config.artists : DEFAULT_ARTISTS;
 app.get('/api/artists', (_req, res) => res.json({ groups: ARTISTS }));
-app.get('/api/sfx', (_req, res) => res.json({ list: sfxList().map(({ id, emoji, label }) => ({ id, emoji, label })) }));
+app.get('/api/sfx', (_req, res) => res.json({ list: sfxList().map(({ id, emoji, label, en }) => ({ id, emoji, label, en })) }));
 
 // ---- 搜尋建議（打字時用） ----
 const suggestCache = new Map();
@@ -531,8 +542,8 @@ app.get('/api/me', (req, res) => {
   const d = String(req.query.device || '');
   const byDevice = validDevice(d) ? devices.byDevice[d] : null;
   const byIp = devices.byIp[clientIp(req)];
-  const name = byDevice?.name || (byIp && Date.now() - byIp.at < IP_NAME_TTL ? byIp.name : '');
-  res.json({ name });
+  const me = byDevice?.name ? byDevice : byIp && Date.now() - byIp.at < IP_NAME_TTL ? byIp : null;
+  res.json({ name: me?.name || '', lang: me?.lang || '' });
 });
 
 app.post('/api/me', (req, res) => {
@@ -540,8 +551,9 @@ app.post('/api/me', (req, res) => {
   const d = String(req.body?.device || '');
   if (!name) return res.status(400).json({ ok: false });
   const at = Date.now();
-  if (validDevice(d)) devices.byDevice[d] = { name, at };
-  devices.byIp[clientIp(req)] = { name, at };
+  const lang = req.body?.lang === 'en' ? 'en' : 'zh';
+  if (validDevice(d)) devices.byDevice[d] = { name, lang, at };
+  devices.byIp[clientIp(req)] = { name, lang, at };
   // 唔好無限增長
   for (const key of ['byDevice', 'byIp']) {
     const entries = Object.entries(devices[key]);
@@ -569,35 +581,35 @@ io.on('connection', (socket) => {
         if (typeof cb === 'function') cb(result);
       } catch (e) {
         console.error(event, e);
-        if (typeof cb === 'function') cb({ ok: false, error: '出錯，請再試' });
+        if (typeof cb === 'function') cb(fail('出錯，請再試', 'Something went wrong, please try again'));
       }
     });
 
   // 點歌 / 插隊
   on('add', async ({ video, by, next }) => {
     const item = cleanItem(video, by);
-    if (!item) return { ok: false, error: '唔係有效嘅 YouTube 片' };
+    if (!item) return fail('唔係有效嘅 YouTube 片', 'Not a valid YouTube video');
     const dup = () =>
-      state.nowPlaying?.videoId === item.videoId && !state.nowPlaying.auto ? '呢首而家播緊'
-      : state.queue.some((q) => q.videoId === item.videoId) ? '已經有人點咗呢首' : null;
-    if (dup()) return { ok: false, error: dup() };
+      state.nowPlaying?.videoId === item.videoId && !state.nowPlaying.auto ? ['呢首而家播緊', 'This song is playing now']
+      : state.queue.some((q) => q.videoId === item.videoId) ? ['已經有人點咗呢首', 'This song is already in the queue'] : null;
+    if (dup()) return fail(...dup());
 
     const check = await checkPlayable(item.videoId);
-    if (!check.ok) return { ok: false, error: `播唔到（${check.reason}），揀第二個版本啦`, blocked: check.reason };
-    if (dup()) return { ok: false, error: dup() }; // 檢查期間有人點咗
+    if (!check.ok) return fail(`播唔到（${check.reason}），揀第二個版本啦`, `Can’t play this one (${REASON_EN[check.reason] || 'unavailable'}). Try another version`, { blocked: check.reason });
+    if (dup()) return fail(...dup()); // 檢查期間有人點咗
     if (next) item.priority = true;
 
     if (state.nowPlaying?.auto || (!state.nowPlaying && state.playState === 'idle')) {
       // 自動播緊嘅歌即刻讓位
       finishCurrent();
       startSong(item);
-      toast(`▶ ${item.by} 點咗〈${short(item.title)}〉，即刻播`);
+      toast(`▶ ${item.by} 點咗〈${short(item.title)}〉，即刻播`, `▶ ${item.by} added “${short(item.title)}”, playing now`);
     } else if (next) {
       state.queue.unshift(item);
-      toast(`⚡ ${item.by} 插隊：〈${short(item.title)}〉`);
+      toast(`⚡ ${item.by} 插隊：〈${short(item.title)}〉`, `⚡ ${item.by} jumped the queue: “${short(item.title)}”`);
     } else {
       state.queue.push(item);
-      toast(`＋ ${item.by} 點咗〈${short(item.title)}〉`);
+      toast(`＋ ${item.by} 點咗〈${short(item.title)}〉`, `＋ ${item.by} added “${short(item.title)}”`);
     }
     broadcast();
     return { ok: true, position: state.queue.indexOf(item) + 1, random: !!state.random && !next && state.queue.includes(item) };
@@ -605,17 +617,17 @@ io.on('connection', (socket) => {
 
   on('remove', ({ uid, by }) => {
     const i = state.queue.findIndex((q) => q.uid === uid);
-    if (i < 0) return { ok: false, error: '首歌已經唔喺歌單' };
+    if (i < 0) return fail('首歌已經唔喺歌單', 'That song is no longer in the queue');
     snapshot('remove');
     const [item] = state.queue.splice(i, 1);
     lastUndo.removed = { item, index: i };
-    toast(`✕ ${by || '有人'} 刪咗〈${short(item.title)}〉`, { undo: true });
+    toast(`✕ ${by || '有人'} 刪咗〈${short(item.title)}〉`, `✕ ${who(by)} removed “${short(item.title)}”`, { undo: true });
     broadcast();
   });
 
   on('move', ({ uid, to }) => {
     const i = state.queue.findIndex((q) => q.uid === uid);
-    if (i < 0) return { ok: false, error: '首歌已經唔喺歌單' };
+    if (i < 0) return fail('首歌已經唔喺歌單', 'That song is no longer in the queue');
     const [item] = state.queue.splice(i, 1);
     if (to === 'top') item.priority = true;
     const j = to === 'top' ? 0 : to === 'up' ? Math.max(0, i - 1) : to === 'down' ? Math.min(state.queue.length, i + 1) : i;
@@ -624,17 +636,17 @@ io.on('connection', (socket) => {
   });
 
   on('skip', ({ by }) => {
-    if (!state.nowPlaying) return { ok: false, error: '而家冇歌播緊' };
+    if (!state.nowPlaying) return fail('而家冇歌播緊', 'Nothing is playing');
     snapshot('skip');
     const title = state.nowPlaying.title;
     advance();
-    toast(`⏭ ${by || '有人'} 切咗〈${short(title)}〉`, { undo: true });
+    toast(`⏭ ${by || '有人'} 切咗〈${short(title)}〉`, `⏭ ${who(by)} skipped “${short(title)}”`, { undo: true });
     broadcast();
   });
 
   // 電視顯示：MV 模式／側欄模式（電視頁同手機都可以轉）
   on('tvMode', ({ mode }) => {
-    if (!['mv', 'side'].includes(mode)) return { ok: false, error: '唔識呢個模式' };
+    if (!['mv', 'side'].includes(mode)) return fail('唔識呢個模式', 'Unknown mode');
     state.tvMode = mode;
     broadcast();
   });
@@ -642,14 +654,16 @@ io.on('connection', (socket) => {
   on('autoplay', ({ by }) => {
     state.autoplay = !state.autoplay;
     if (!state.autoplay && state.nowPlaying?.auto) advance(); // 熄咗就停埋而家自動播緊嗰首
-    toast(state.autoplay ? `📻 ${by || '有人'} 開咗自動播歌` : `📻 ${by || '有人'} 熄咗自動播歌`);
+    toast(state.autoplay ? `📻 ${by || '有人'} 開咗自動播歌` : `📻 ${by || '有人'} 熄咗自動播歌`,
+      `📻 ${who(by)} turned auto-play ${state.autoplay ? 'on' : 'off'}`);
     broadcast();
     return { ok: true, autoplay: state.autoplay };
   });
 
   on('random', ({ by }) => {
     state.random = !state.random;
-    toast(state.random ? `🎲 ${by || '有人'} 開咗隨機模式` : `📋 ${by || '有人'} 熄咗隨機模式，跟返次序播`);
+    toast(state.random ? `🎲 ${by || '有人'} 開咗隨機模式` : `📋 ${by || '有人'} 熄咗隨機模式，跟返次序播`,
+      state.random ? `🎲 ${who(by)} turned shuffle on` : `📋 ${who(by)} turned shuffle off, back to queue order`);
     broadcast();
     return { ok: true, random: state.random };
   });
@@ -658,10 +672,10 @@ io.on('connection', (socket) => {
   let danmakuTimes = [];
   on('danmaku', ({ text, by }) => {
     const clean = Array.from(String(text || '').replace(/[\u0000-\u001f\u007f\u2028\u2029]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, 30).join('');
-    if (!clean) return { ok: false, error: '打咗嘢先送啦' };
+    if (!clean) return fail('打咗嘢先送啦', 'Type something first');
     const now = Date.now();
     danmakuTimes = danmakuTimes.filter((t) => now - t < 10000);
-    if (danmakuTimes.length >= 3) return { ok: false, error: '送得太快喇，等幾秒先' };
+    if (danmakuTimes.length >= 3) return fail('送得太快喇，等幾秒先', 'Too fast, wait a few seconds');
     danmakuTimes.push(now);
     io.emit('danmaku', { id: rid(), text: clean, by: cleanName(by) });
   });
@@ -670,13 +684,14 @@ io.on('connection', (socket) => {
   let sfxLast = 0;
   on('sfx', ({ id, by }) => {
     const sfx = sfxList().find((x) => x.id === id);
-    if (!sfx) return { ok: false, error: '冇呢個音效' };
+    if (!sfx) return fail('冇呢個音效', 'Sound not found');
     const now = Date.now();
-    if (now - sfxLast < SFX_COOLDOWN_MS) return { ok: false, error: '慢啲，3 秒先撳得一次' };
+    if (now - sfxLast < SFX_COOLDOWN_MS) return fail('慢啲，3 秒先撳得一次', 'Slow down, one sound every 3 seconds');
     sfxPlaying = sfxPlaying.filter((t) => t > now);
-    if (sfxPlaying.length >= 2) return { ok: false, error: '太多聲喇，等一陣先' };
+    if (sfxPlaying.length >= 2) return fail('太多聲喇，等一陣先', 'Too many sounds, wait a moment');
     if (sfx.loud && now - (sfxLoudLast[id] || 0) < SFX_LOUD_COOLDOWN_MS) {
-      return { ok: false, error: `${sfx.emoji} ${sfx.label} 要等 ${Math.ceil((SFX_LOUD_COOLDOWN_MS - (now - sfxLoudLast[id])) / 1000)} 秒先用得` };
+      const sec = Math.ceil((SFX_LOUD_COOLDOWN_MS - (now - sfxLoudLast[id])) / 1000);
+      return fail(`${sfx.emoji} ${sfx.label} 要等 ${sec} 秒先用得`, `${sfx.emoji} ${sfx.en || sfx.label} is ready again in ${sec}s`);
     }
     sfxLast = now;
     if (sfx.loud) sfxLoudLast[id] = now;
@@ -698,12 +713,12 @@ io.on('connection', (socket) => {
   });
 
   on('stop', ({ by }) => {
-    if (!state.nowPlaying) return { ok: false, error: '而家冇歌播緊' };
+    if (!state.nowPlaying) return fail('而家冇歌播緊', 'Nothing is playing');
     snapshot('stop');
     finishCurrent();
     state.playState = 'stopped';
     position = { uid: null, time: 0, duration: 0 };
-    toast(`⏹ ${by || '有人'} 停唱咗，撳 ▶ 繼續`, { undo: true });
+    toast(`⏹ ${by || '有人'} 停唱咗，撳 ▶ 繼續`, `⏹ ${who(by)} stopped the music, tap ▶ to resume`, { undo: true });
     broadcast();
   });
 
@@ -713,18 +728,18 @@ io.on('connection', (socket) => {
     else if (state.playState === 'stopped' || state.playState === 'idle') {
       advance();
       if (!state.nowPlaying) state.playState = 'idle'; // 歌單空 → 自動播歌（如果開咗）
-      if (!state.nowPlaying && !state.autoplay) return { ok: false, error: '歌單係空嘅，先點歌啦' };
+      if (!state.nowPlaying && !state.autoplay) return fail('歌單係空嘅，先點歌啦', 'The queue is empty, add a song first');
     }
     broadcast();
   });
 
   on('undo', ({ undoId }) => {
-    if (!lastUndo || lastUndo.id !== undoId || Date.now() > lastUndo.expires) return { ok: false, error: '太遲喇，復原唔到' };
+    if (!lastUndo || lastUndo.id !== undoId || Date.now() > lastUndo.expires) return fail('太遲喇，復原唔到', 'Too late to undo');
     if (lastUndo.label === 'remove') {
       const { item, index } = lastUndo.removed;
       if (!state.queue.some((q) => q.videoId === item.videoId)) state.queue.splice(Math.min(index, state.queue.length), 0, item);
       lastUndo = null;
-      toast('↩ 已復原');
+      toast('↩ 已復原', '↩ Undone');
       broadcast();
       return;
     }
@@ -743,7 +758,7 @@ io.on('connection', (socket) => {
       state.nowPlaying = null;
     }
     lastUndo = null;
-    toast('↩ 已復原');
+    toast('↩ 已復原', '↩ Undone');
     broadcast();
   });
 
@@ -757,9 +772,10 @@ io.on('connection', (socket) => {
   on('tv:error', ({ uid, code }) => {
     if (!state.nowPlaying || state.nowPlaying.uid !== uid) return;
     const why = code === 101 || code === 150 || code === 153 ? 'YouTube 唔俾嵌入播放' : code === 100 ? '片已被刪除' : `錯誤 ${code}`;
+    const whyEn = code === 101 || code === 150 || code === 153 ? 'YouTube doesn’t allow embedding' : code === 100 ? 'video deleted' : `error ${code}`;
     const title = state.nowPlaying.title;
     advance();
-    toast(`⚠ 〈${short(title)}〉播唔到（${why}），請揀第二個版本`);
+    toast(`⚠ 〈${short(title)}〉播唔到（${why}），請揀第二個版本`, `⚠ “${short(title)}” can’t play (${whyEn}). Try another version`);
     broadcast();
   });
 

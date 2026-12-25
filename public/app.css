@@ -154,3 +154,7 @@ dialog .ghost { background: transparent; color: var(--muted); margin-top: 6px; }
 .sfx-grid.cool button { opacity: .4; }
 .sfx-grid.cool::after { content: ''; position: sticky; bottom: 0; grid-column: 1 / -1; height: 3px; border-radius: 3px; background: var(--pink); animation: sfxCool 3s linear forwards; }
 @keyframes sfxCool { from { width: 100%; } to { width: 0; } }
+
+/* 語言掣 */
+.lang-btn { flex: 0 0 auto; margin-left: auto; padding: 4px 10px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); color: var(--text); font-size: 13px; font-weight: 700; white-space: nowrap; }
+dialog .lang-btn { float: right; width: auto; margin: 0 0 6px 10px; padding: 5px 12px; background: var(--bg); color: var(--text); font-size: 13px; }
