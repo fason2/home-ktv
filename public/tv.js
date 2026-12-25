@@ -259,12 +259,16 @@ socket.on('danmaku', ({ text, by }) => {
   let lane = laneFreeAt.indexOf(Math.min(...laneFreeAt));
   const free = laneFreeAt.findIndex((t) => t <= now);
   if (free >= 0) lane = free;
-  laneFreeAt[lane] = Math.max(now, laneFreeAt[lane]) + Math.min(8000, ((w + 40) / speed) * 1000); // 條尾離開右邊先俾下一句入
+  // 全部行都有人用緊：喺畫面右邊外面等，前面嗰句條尾入晒嚟先出發，唔係會疊埋一齊
+  const startAt = Math.max(now, laneFreeAt[lane]);
+  const delay = (startAt - now) / 1000;
+  laneFreeAt[lane] = startAt + ((w + 40) / speed) * 1000;
 
   el.style.top = `calc(var(--dm-top) + ${lane} * var(--dm-lane))`;
   el.style.setProperty('--dm-dist', `${-(W + w)}px`);
-  el.style.animation = `dmFly ${duration}s linear forwards`; // 一次過設定，唔好先有 0 秒動畫
+  el.style.animation = `dmFly ${duration}s linear ${delay}s forwards`; // 一次過設定，唔好先有 0 秒動畫
   el.addEventListener('animationend', () => el.remove());
+  setTimeout(() => el.remove(), (delay + duration + 2) * 1000); // 後備：萬一收唔到 animationend，都唔會塞滿個畫面
 });
 
 // ---- 音效板 ----
